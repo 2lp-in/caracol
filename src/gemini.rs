@@ -180,7 +180,6 @@ fn respond(
             _ => Err(CaracolError::Protocol {
                 message: format!("status Gemini desconhecido: {status}"),
             }),
-        }
     }
 }
 
