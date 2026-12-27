@@ -220,6 +220,60 @@ fn linha_de_status_malformada_e_erro_de_protocolo() {
 }
 
 #[test]
+fn linha_de_status_no_teto_exato_do_protocolo_passa() {
+    // 2 dígitos + espaço + 1025 de META + CR = 1029 bytes no
+    // buffer de leitura: exatamente o teto, nem um byte a mais.
+    let meta = "m".repeat(1025);
+    let server = BenchServer::start();
+    server.route("/teto", &format!("20 {meta}"), b"corpo");
+    let port = GeminiPort::new();
+    let response = fetch(&port, &server.url("/teto")).unwrap();
+    assert_eq!(response.header("content-type"), Some(meta.as_str()));
+}
+
+#[test]
+fn linha_de_status_alem_do_teto_e_erro_de_protocolo() {
+    let meta = "m".repeat(2000);
+    let server = BenchServer::start();
+    server.route("/longa", &format!("20 {meta}"), b"corpo");
+    let port = GeminiPort::new();
+    let erro = fetch(&port, &server.url("/longa")).unwrap_err();
+    assert_eq!(erro.code(), "ERR_PROTOCOL");
+    assert!(
+        erro.to_string().contains("longa demais"),
+        "sem o motivo: {erro}"
+    );
+}
+
+#[test]
+fn corpo_corrompido_no_meio_vira_erro_no_fluxo() {
+    let server = BenchServer::start();
+    server.route_corrupt_after("/quebra", "20 text/gemini", b"comeco do corpo");
+    let port = GeminiPort::new();
+    let mut response = fetch(&port, &server.url("/quebra")).unwrap();
+    let erro = response.body.collect().unwrap_err();
+    assert_eq!(erro.code(), "ERR_PROTOCOL");
+}
+
+#[test]
+fn corpo_grande_chega_em_pedacos_de_16_kib() {
+    let corpo = vec![b'x'; 40_000];
+    let server = BenchServer::start();
+    server.route("/grande", "20 application/octet-stream", &corpo);
+    let port = GeminiPort::new();
+    let mut response = fetch(&port, &server.url("/grande")).unwrap();
+    let primeiro = response.body.next_chunk().unwrap().unwrap();
+    assert_eq!(primeiro.len(), 16 * 1024);
+    let mut total = primeiro.len();
+    while let Some(pedaco) = response.body.next_chunk() {
+        let pedaco = pedaco.unwrap();
+        assert!(pedaco.len() <= 16 * 1024, "pedaço maior que 16 KiB");
+        total += pedaco.len();
+    }
+    assert_eq!(total, corpo.len());
+}
+
+#[test]
 fn servidor_que_fecha_sem_responder_e_erro_de_protocolo() {
     let server = BenchServer::start();
     server.route_hangup("/mudo");

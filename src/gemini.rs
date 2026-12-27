@@ -264,7 +264,9 @@ impl ServerCertVerifier for AcceptAnyCert {
 
 /// Extrai `(host, porta)` da autoridade da URL; a porta padrão é
 /// a do protocolo. Autoridade malformada é `ERR_INVALID_URL`.
-fn authority(url: &Url) -> Result<(String, u16), CaracolError> {
+/// Função pura e pública: a suíte de testes a exercita direto,
+/// sem rede (`tests/gemini_pure.rs`).
+pub fn authority(url: &Url) -> Result<(String, u16), CaracolError> {
     let invalid = || CaracolError::InvalidUrl(url.as_str().to_string());
     let rest = url.rest();
     let authority = rest.split(['/', '?']).next().unwrap_or("");
@@ -299,7 +301,8 @@ fn authority(url: &Url) -> Result<(String, u16), CaracolError> {
 }
 
 /// Porta textual: só dígitos, dentro do intervalo de `u16`.
-fn parse_port(text: &str) -> Option<u16> {
+/// Pública pela mesma razão de `authority`.
+pub fn parse_port(text: &str) -> Option<u16> {
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -345,8 +348,9 @@ fn read_status_line(stream: &mut TlsStream) -> Result<(u16, String), CaracolErro
 }
 
 /// Interpreta a linha de status: dois dígitos, um espaço e o
-/// META (que pode faltar, e aí é vazio).
-fn parse_status_line(buf: &[u8]) -> Result<(u16, String), CaracolError> {
+/// META (que pode faltar, e aí é vazio). Pública pela mesma razão
+/// de `authority`.
+pub fn parse_status_line(buf: &[u8]) -> Result<(u16, String), CaracolError> {
     let malformed = || CaracolError::Protocol {
         message: format!(
             "linha de status malformada: {}",
@@ -417,8 +421,9 @@ impl Iterator for TlsBody {
 /// Resolve o alvo de um redirect (o META dos status 30/31) para
 /// URL absoluta contra a URL do pedido, no espírito da RFC 3986
 /// §5.2: o núcleo só segue `Location` absoluto, e cápsula real
-/// usa alvo relativo. Fragmento nunca vai ao fio.
-fn resolve_location(base: &str, target: &str) -> String {
+/// usa alvo relativo. Fragmento nunca vai ao fio. Pública pela
+/// mesma razão de `authority`.
+pub fn resolve_location(base: &str, target: &str) -> String {
     let target = target.split('#').next().unwrap_or("");
     if target.is_empty() {
         return base.split('#').next().unwrap_or(base).to_string();

@@ -24,6 +24,9 @@ enum Route {
     },
     /// Bytes crus no fio, sem montar linha de status.
     Raw(Vec<u8>),
+    /// Linha de status e corpo válidos, seguidos de lixo cru no
+    /// soquete (um registro TLS inválido no meio do corpo).
+    CorruptAfter { status_line: String, body: Vec<u8> },
     /// Aceita o pedido e fecha sem responder nada.
     Hangup,
 }
@@ -90,6 +93,18 @@ impl BenchServer {
         self.insert(path, Route::Raw(bytes.to_vec()));
     }
 
+    /// Responde certo e depois cospe lixo cru no soquete: o
+    /// cliente lê o começo do corpo e bate num erro de TLS.
+    pub fn route_corrupt_after(&self, path: &str, status_line: &str, body: &[u8]) {
+        self.insert(
+            path,
+            Route::CorruptAfter {
+                status_line: status_line.to_string(),
+                body: body.to_vec(),
+            },
+        );
+    }
+
     /// Aceita o pedido e fecha a conexão sem responder.
     pub fn route_hangup(&self, path: &str) {
         self.insert(path, Route::Hangup);
@@ -140,8 +155,11 @@ fn handle(
     routes: Arc<Mutex<HashMap<String, Route>>>,
     requests: Arc<Mutex<Vec<String>>>,
 ) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    // Leitura com timeout curto: quem nunca escreve o pedido
+    // (cliente quebrado) não segura a bancada — nem a suíte.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let raw = stream.try_clone().ok();
     let Ok(conn) = ServerConnection::new(config) else {
         return;
     };
@@ -176,6 +194,19 @@ fn handle(
         Some(Route::Raw(bytes)) => {
             let _ = stream.write_all(&bytes);
             let _ = stream.flush();
+        }
+        Some(Route::CorruptAfter { status_line, body }) => {
+            let _ = stream.write_all(format!("{status_line}\r\n").as_bytes());
+            let _ = stream.write_all(&body);
+            let _ = stream.flush();
+            // O lixo espera o cliente consumir a parte boa: sem a
+            // pausa, o registro inválido pode ser processado ainda
+            // na leitura da linha de status e a prova fica corrida.
+            thread::sleep(Duration::from_millis(300));
+            if let Some(mut raw) = raw {
+                let _ = raw.write_all(&[0xFF; 69]);
+                let _ = raw.flush();
+            }
         }
         Some(Route::Hangup) => {}
         None => {
