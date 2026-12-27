@@ -51,14 +51,19 @@ fn segue_cadeia_ate_o_destino() {
 
 #[test]
 fn laco_de_redirects_estoura_no_teto_padrao() {
+    // A fila tem redirects de sobra e um 20 no fim: a política certa
+    // estoura no teto (5) **antes** de chegar no 20; uma política que
+    // não contasse seguiria até o 20 e devolveria Ok — sem pendurar.
+    let mut fila: Vec<FakeResponse> = (0..7)
+        .map(|_| redirect_para("gemini://a.exemplo/laco"))
+        .collect();
+    fila.push(FakeResponse::new(20, &[], b"tarde demais"));
     let mut fake = FakePort::new();
-    fake.route_queue(
-        "gemini://a.exemplo/laco",
-        vec![redirect_para("gemini://a.exemplo/laco")],
-    );
+    fake.route_queue("gemini://a.exemplo/laco", fila);
     let req = Request::new("gemini://a.exemplo/laco").unwrap();
     let erro = RedirectPolicy::default().follow(&fake, &req).unwrap_err();
     assert_eq!(erro.code(), "ERR_TOO_MANY_REDIRECTS");
+    assert_eq!(fake.requests().len(), 6);
 }
 
 #[test]

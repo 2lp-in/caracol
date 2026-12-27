@@ -88,6 +88,35 @@ fn erros_expoem_codigo_nomeado_no_display() {
 }
 
 #[test]
+fn body_stream_entrega_pedacos_em_ordem_e_depois_none() {
+    let mut corpo = caracol::core::BodyStream::from_chunks(vec![
+        Ok(b"ab".to_vec()),
+        Ok(b"cd".to_vec()),
+    ]);
+    assert_eq!(corpo.next_chunk().unwrap().unwrap(), b"ab");
+    assert_eq!(corpo.next_chunk().unwrap().unwrap(), b"cd");
+    assert!(corpo.next_chunk().is_none());
+}
+
+#[test]
+fn body_stream_collect_propaga_o_primeiro_erro() {
+    let mut corpo = caracol::core::BodyStream::from_chunks(vec![
+        Ok(b"ab".to_vec()),
+        Err(CaracolError::Protocol {
+            message: "falhou no meio".to_string(),
+        }),
+    ]);
+    let erro = corpo.collect().unwrap_err();
+    assert_eq!(erro.code(), "ERR_PROTOCOL");
+}
+
+#[test]
+fn body_stream_debug_e_a_forma_curta() {
+    let corpo = caracol::core::BodyStream::empty();
+    assert_eq!(format!("{corpo:?}"), "BodyStream(..)");
+}
+
+#[test]
 fn erro_not_in_v1_nomeia_a_fase() {
     let erro = CaracolError::NotInV1 {
         scheme: "hyper".to_string(),
