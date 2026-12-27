@@ -1,0 +1,20 @@
+{
+  "abstract": "Projeto caracol estruturado conforme a norma GOST v3 e o perfil Lilya.",
+  "icon": "📦",
+  "schema_version": "1.0.0",
+  "site_type": "app",
+  "slug": "caracol",
+  "summary": "Repositório provisionado sob conformidade com a norma GOST v3.",
+  "tagline": "Repositório provisionado sob conformidade com a norma GOST v3.",
+  "tags": [
+    "gost",
+    "gosplan",
+    "rust",
+    "transfeminist"
+  ],
+  "theme": {
+    "accent_color": "#cba6f7",
+    "bg_color": "#1e1e2e"
+  },
+  "title": "caracol"
+}

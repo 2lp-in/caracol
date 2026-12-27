@@ -1,0 +1,73 @@
+name: CI
+
+on:
+push:
+branches: [main]
+pull_request:
+branches: [main]
+
+concurrency:
+group: ${{ github.workflow }}-${{ github.ref }}
+cancel-in-progress: true
+
+jobs:
+check:
+runs-on: ubuntu-latest
+steps:
+- uses: https://gambi.2lp.in/actions/checkout@v4
+      - name: Format Check
+        run: cargo fmt --check
+
+      - name: Clippy Check (Zero Warnings)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run Tests
+        run: cargo test --all-targets
+
+- name: GOST Compliance Audit
+run: |
+if command -v cccp >/dev/null 2>&1; then
+cccp check --strict
+fi
+
+  notify:
+    # Fase final canônica (gossnab#112): avisa o Gossnab uma
+    # única vez por (repo, SHA), com o manifesto de artefatos.
+    needs: [check]
+    if: success()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Baixar os descritores dos artefatos
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: descriptor-*
+          path: descriptors
+          merge-multiple: true
+      - name: Montar o manifesto
+        id: manifest
+        run: |
+          count=$(find descriptors -name '*.json' 2>/dev/null | wc -l)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -gt 0 ]; then
+            jq -s '{repo: "${{ github.repository }}", sha: "${{ github.sha }}", artifacts: .}' descriptors/*.json > ci-manifest.json
+          fi
+      - name: Publicar o manifesto na release latest
+        if: steps.manifest.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --prerelease --title "latest (CI)"
+          gh release upload latest ci-manifest.json --clobber
+      - name: Notificar o Gossnab (ci_ready)
+        if: steps.manifest.outputs.count != '0'
+        run: |
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=gossnab.2lp.in" | jq -r .value)
+          curl -fsS -X POST https://gossnab.2lp.in/api/v1/webhooks/github \
+            -H "X-GitHub-Event: ci_ready" \
+            -H "Authorization: Bearer $token" \
+            -H "Content-Type: application/json" \
+            --data-binary @ci-manifest.json

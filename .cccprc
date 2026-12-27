@@ -1,0 +1,8 @@
+agent_var_lang = portuguese
+primary_forge_type = forgejo
+primary_forge_domain = gambi.2lp.in
+primary_owner = 2lp-in
+primary_repo = caracol
+primary_ssh_url = git@gambi.2lp.in:2lp-in/caracol.git
+mirrors = codeberg,github
+mirror_owner = lumenpink
