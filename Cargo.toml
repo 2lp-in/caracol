@@ -1,11 +1,15 @@
 [package]
 name = "caracol"
-version = "0.1.0-dev.28+20261227.459ae77"
+version = "0.1.0-dev.29+20261227.5d3f635"
 edition = "2024"
 description = "Repositório provisionado sob conformidade com a norma GOST v3."
 license = "GPL-3.0"
 
 [dependencies]
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+
+[dev-dependencies]
+rcgen = "0.14"
 
 [profile.release]
 opt-level = 3
