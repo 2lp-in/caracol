@@ -128,6 +128,14 @@ fn metodo_sem_distinguir_caixa() {
 }
 
 #[test]
+fn metodos_put_e_delete_do_nucleo() {
+    let put = run(&["-X", "PUT", "gemini://a.exemplo/"]);
+    assert_eq!(put.method, Some(Method::Put));
+    let delete = run(&["-X", "delete", "gemini://a.exemplo/"]);
+    assert_eq!(delete.method, Some(Method::Delete));
+}
+
+#[test]
 fn metodo_fora_do_nucleo_e_erro_de_uso() {
     let e = erro(&["-X", "PATCH", "gemini://a.exemplo/"]);
     assert_eq!(e.code(), "ERR_USAGE");
@@ -170,6 +178,21 @@ fn valor_faltando_e_erro_de_uso() {
         assert_eq!(e.code(), "ERR_USAGE", "flag {flag}");
         assert!(e.to_string().contains(flag), "erro de {flag}: {e}");
     }
+}
+
+#[test]
+fn hifen_sozinho_e_url_posicional() {
+    let options = run(&["-"]);
+    assert_eq!(options.url, "-");
+}
+
+#[test]
+fn ajuda_dentro_de_grupo_de_flags() {
+    assert!(matches!(parse_args(&args(&["-ih"])), Ok(Parsed::Help)));
+    assert!(matches!(
+        parse_args(&args(&["-vi", "gemini://a.exemplo/"])),
+        Ok(Parsed::Run(_))
+    ));
 }
 
 #[test]

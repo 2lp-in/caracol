@@ -10,7 +10,6 @@
 
 use std::fmt;
 use std::io::Write;
-use std::ops::ControlFlow;
 
 use crate::core::{Method, Request, Response, Url};
 use crate::error::CaracolError;
@@ -147,40 +146,29 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, CliError> {
     let mut options = Options::default();
     let mut urls: Vec<String> = Vec::new();
     let mut only_positional = false;
-    let mut i = 0;
-    while i < args.len() {
-        let arg = &args[i];
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
         if only_positional {
             urls.push(arg.clone());
-            i += 1;
             continue;
         }
-        match arg.as_str() {
-            "--" => {
-                only_positional = true;
-                i += 1;
-                continue;
-            }
-            "-h" | "--help" => return Ok(Parsed::Help),
-            "--version" => return Ok(Parsed::Version),
-            _ => {}
+        if arg == "--" {
+            only_positional = true;
+            continue;
         }
         if let Some(long) = arg.strip_prefix("--") {
-            match parse_long(long, args, i, &mut options)? {
-                ControlFlow::Break(parsed) => return Ok(parsed),
-                ControlFlow::Continue(next) => i = next,
+            if let Some(parsed) = parse_long(long, &mut iter, &mut options)? {
+                return Ok(parsed);
             }
             continue;
         }
         if arg.len() > 1 && arg.starts_with('-') {
-            match parse_short_cluster(arg, args, i, &mut options)? {
-                ControlFlow::Break(parsed) => return Ok(parsed),
-                ControlFlow::Continue(next) => i = next,
+            if let Some(parsed) = parse_short_cluster(arg, &mut iter, &mut options)? {
+                return Ok(parsed);
             }
             continue;
         }
         urls.push(arg.clone());
-        i += 1;
     }
     match urls.len() {
         0 => Err(usage("URL obrigatória: informe exatamente uma URL")),
@@ -194,14 +182,13 @@ pub fn parse_args(args: &[String]) -> Result<Parsed, CliError> {
     }
 }
 
-/// Uma opção longa (`--nome` ou `--nome=valor`). Devolve o índice do
-/// próximo argumento a processar, ou a saída antecipada.
+/// Uma opção longa (`--nome` ou `--nome=valor`). Devolve a saída
+/// antecipada (`Some`) ou nada (`None`, segue o parsing).
 fn parse_long(
     long: &str,
-    args: &[String],
-    i: usize,
+    iter: &mut std::slice::Iter<'_, String>,
     options: &mut Options,
-) -> Result<ControlFlow<Parsed, usize>, CliError> {
+) -> Result<Option<Parsed>, CliError> {
     let (name, inline) = match long.split_once('=') {
         Some((name, value)) => (name, Some(value.to_string())),
         None => (long, None),
@@ -211,79 +198,66 @@ fn parse_long(
             if inline.is_some() {
                 return Err(usage("--help não aceita valor"));
             }
-            Ok(ControlFlow::Break(Parsed::Help))
+            Ok(Some(Parsed::Help))
         }
         "version" => {
             if inline.is_some() {
                 return Err(usage("--version não aceita valor"));
             }
-            Ok(ControlFlow::Break(Parsed::Version))
+            Ok(Some(Parsed::Version))
         }
         "max-redirects" => {
-            let (value, next) = take_value("--max-redirects", inline, args, i)?;
+            let value = take_value("--max-redirects", inline, iter)?;
             options.max_redirects = value.parse::<usize>().map_err(|_| {
                 usage(format!(
                     "valor inválido para --max-redirects: {value} (esperado um número)"
                 ))
             })?;
-            Ok(ControlFlow::Continue(next))
+            Ok(None)
         }
         _ => Err(usage(format!("opção desconhecida: --{name}"))),
     }
 }
 
-/// Um grupo de flags curtas (`-iv`, `-oarq`, `-o arq`). Devolve o
-/// índice do próximo argumento a processar, ou a saída antecipada.
+/// Um grupo de flags curtas (`-iv`, `-oarq`, `-o arq`). Devolve a
+/// saída antecipada (`Some`) ou nada (`None`, segue o parsing).
 fn parse_short_cluster(
     arg: &str,
-    args: &[String],
-    i: usize,
+    iter: &mut std::slice::Iter<'_, String>,
     options: &mut Options,
-) -> Result<ControlFlow<Parsed, usize>, CliError> {
-    let chars: Vec<char> = arg[1..].chars().collect();
-    let mut j = 0;
-    let mut next = i + 1;
-    while j < chars.len() {
-        match chars[j] {
-            'i' => {
-                options.include = true;
-                j += 1;
-            }
-            'v' => {
-                options.verbose = true;
-                j += 1;
-            }
-            'h' => return Ok(ControlFlow::Break(Parsed::Help)),
+) -> Result<Option<Parsed>, CliError> {
+    let mut chars = arg[1..].chars();
+    while let Some(flag) = chars.next() {
+        match flag {
+            'i' => options.include = true,
+            'v' => options.verbose = true,
+            'h' => return Ok(Some(Parsed::Help)),
             'o' | 'H' | 'X' | 'd' | 'A' => {
-                let flag = chars[j];
-                let rest: String = chars[j + 1..].iter().collect();
+                let rest: String = chars.collect();
                 let inline = if rest.is_empty() { None } else { Some(rest) };
-                let (value, depois) = take_value(&format!("-{flag}"), inline, args, i)?;
-                next = depois;
+                let value = take_value(&format!("-{flag}"), inline, iter)?;
                 apply_value(flag, &value, options)?;
-                j = chars.len();
+                break;
             }
             other => return Err(usage(format!("opção desconhecida: -{other}"))),
         }
     }
-    Ok(ControlFlow::Continue(next))
+    Ok(None)
 }
 
 /// O valor de uma opção: o que veio colado (`=valor` ou resto do
-/// grupo) ou o argumento seguinte. Devolve o valor e o índice do
-/// próximo argumento a processar.
+/// grupo) ou o argumento seguinte do iterador.
 fn take_value(
     flag: &str,
     inline: Option<String>,
-    args: &[String],
-    i: usize,
-) -> Result<(String, usize), CliError> {
+    iter: &mut std::slice::Iter<'_, String>,
+) -> Result<String, CliError> {
     match inline {
-        Some(value) => Ok((value, i + 1)),
-        None => match args.get(i + 1) {
-            Some(value) => Ok((value.clone(), i + 2)),
-            None => Err(usage(format!("a opção {flag} exige um valor"))),
-        },
+        Some(value) => Ok(value),
+        None => iter
+            .next()
+            .cloned()
+            .ok_or_else(|| usage(format!("a opção {flag} exige um valor"))),
     }
 }
 
