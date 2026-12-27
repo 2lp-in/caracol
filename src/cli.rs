@@ -392,10 +392,7 @@ pub fn execute(
     };
     let mut response = match policy.follow(registry, &request) {
         Ok(response) => response,
-        Err(error) => {
-            let _ = writeln!(diag, "{error}");
-            return exit_code_for(&error);
-        }
+        Err(error) => return fail(diag, &error),
     };
     if options.verbose {
         let _ = writeln!(diag, "< {}", response.status);
@@ -405,24 +402,42 @@ pub fn execute(
     {
         return io_failure(diag, &error);
     }
-    loop {
-        match response.body.next_chunk() {
-            Some(Ok(chunk)) => {
-                if let Err(error) = body_out.write_all(&chunk) {
-                    return io_failure(diag, &error);
-                }
-            }
-            Some(Err(error)) => {
-                let _ = writeln!(diag, "{error}");
-                return exit_code_for(&error);
-            }
-            None => break,
-        }
+    if let Some(code) = pump_body(&mut response, body_out, diag) {
+        return code;
     }
     if let Err(error) = body_out.flush() {
         return io_failure(diag, &error);
     }
     0
+}
+
+/// Diagnostica um erro do núcleo em `diag` e devolve o código de
+/// saída da classe dele.
+fn fail(diag: &mut dyn Write, error: &CaracolError) -> i32 {
+    let _ = writeln!(diag, "{error}");
+    exit_code_for(error)
+}
+
+/// Bombeia o corpo da resposta, pedaço a pedaço, para o destino.
+/// `None` = corpo entregue até o fim; `Some(código)` = a entrega
+/// falhou (erro do fluxo ou de E/S) e o desfecho já foi
+/// diagnosticado em `diag`.
+fn pump_body(
+    response: &mut Response,
+    body_out: &mut dyn Write,
+    diag: &mut dyn Write,
+) -> Option<i32> {
+    loop {
+        match response.body.next_chunk() {
+            Some(Ok(chunk)) => {
+                if let Err(error) = body_out.write_all(&chunk) {
+                    return Some(io_failure(diag, &error));
+                }
+            }
+            Some(Err(error)) => return Some(fail(diag, &error)),
+            None => return None,
+        }
+    }
 }
 
 /// A cabeça da saída do `-i`: linha do código de status, uma linha
