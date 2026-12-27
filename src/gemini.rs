@@ -86,11 +86,12 @@ impl GeminiPort {
         })?;
         let _ = tcp.set_read_timeout(Some(TIMEOUT));
         let _ = tcp.set_write_timeout(Some(TIMEOUT));
-        let conn = ClientConnection::new(Arc::clone(&self.config), server_name).map_err(
-            |error| CaracolError::Protocol {
-                message: format!("falha ao abrir a sessão TLS: {error}"),
-            },
-        )?;
+        let conn =
+            ClientConnection::new(Arc::clone(&self.config), server_name).map_err(|error| {
+                CaracolError::Protocol {
+                    message: format!("falha ao abrir a sessão TLS: {error}"),
+                }
+            })?;
         Ok(StreamOwned::new(conn, tcp))
     }
 }
@@ -138,48 +139,48 @@ fn respond(
     meta: String,
 ) -> Result<Response, CaracolError> {
     match status {
-            20 => {
-                let mime = if meta.is_empty() {
-                    "text/gemini".to_string()
-                } else {
-                    meta
-                };
-                Ok(Response::new(
-                    20,
-                    vec![("content-type".to_string(), mime)],
-                    BodyStream::from_iter(TlsBody {
-                        stream,
-                        done: false,
-                    }),
-                ))
-            }
-            30 | 31 => Ok(Response::new(
-                status,
-                vec![(
-                    "location".to_string(),
-                    resolve_location(request.url.as_str(), &meta),
-                )],
-                BodyStream::empty(),
-            )),
-            10 => Err(CaracolError::InputRequired {
-                prompt: meta,
-                sensitive: false,
-            }),
-            11 => Err(CaracolError::InputRequired {
-                prompt: meta,
-                sensitive: true,
-            }),
-            40..=59 => Err(CaracolError::Protocol {
-                message: format!("servidor Gemini respondeu {status}: {meta}"),
-            }),
-            60..=69 => Err(CaracolError::Protocol {
-                message: format!(
-                    "servidor Gemini exige certificado de cliente (status {status}: {meta}); a V1 não gerencia certificados de cliente"
-                ),
-            }),
-            _ => Err(CaracolError::Protocol {
-                message: format!("status Gemini desconhecido: {status}"),
-            }),
+        20 => {
+            let mime = if meta.is_empty() {
+                "text/gemini".to_string()
+            } else {
+                meta
+            };
+            Ok(Response::new(
+                20,
+                vec![("content-type".to_string(), mime)],
+                BodyStream::from_iterator(TlsBody {
+                    stream,
+                    done: false,
+                }),
+            ))
+        }
+        30 | 31 => Ok(Response::new(
+            status,
+            vec![(
+                "location".to_string(),
+                resolve_location(request.url.as_str(), &meta),
+            )],
+            BodyStream::empty(),
+        )),
+        10 => Err(CaracolError::InputRequired {
+            prompt: meta,
+            sensitive: false,
+        }),
+        11 => Err(CaracolError::InputRequired {
+            prompt: meta,
+            sensitive: true,
+        }),
+        40..=59 => Err(CaracolError::Protocol {
+            message: format!("servidor Gemini respondeu {status}: {meta}"),
+        }),
+        60..=69 => Err(CaracolError::Protocol {
+            message: format!(
+                "servidor Gemini exige certificado de cliente (status {status}: {meta}); a V1 não gerencia certificados de cliente"
+            ),
+        }),
+        _ => Err(CaracolError::Protocol {
+            message: format!("status Gemini desconhecido: {status}"),
+        }),
     }
 }
 

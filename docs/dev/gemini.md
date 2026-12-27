@@ -18,7 +18,7 @@ as fronteiras com os tickets #6 e #7, e o que foi recusado.
   registro deixa de ser vazio; `ipfs`/`ipns` seguem respondendo
   `ERR_NO_ADAPTER` até o #9.
 - `src/error.rs` — variante nova `InputRequired` (abaixo).
-- `src/core.rs` — construtor novo `BodyStream::from_iter`, para o
+- `src/core.rs` — construtor novo `BodyStream::from_iterator`, para o
   corpo fluir da conexão sem bufferizar (abaixo).
 
 ## Transporte e TLS
@@ -108,7 +108,7 @@ Status 20 devolve o corpo como `BodyStream` preguiçoso sobre a
 conexão TLS viva: pedaços de 16 KiB lidos sob demanda pelo
 `next_chunk()` de quem consome (a CLI bombeia para stdout/arquivo).
 Isso pede um construtor novo no núcleo,
-`BodyStream::from_iter(iter)`, genérico sobre qualquer iterador de
+`BodyStream::from_iterator(iter)`, genérico sobre qualquer iterador de
 pedaços — o #9 (IPFS) usa o mesmo caminho. Erro de leitura no meio
 do corpo vira item `Err(ERR_PROTOCOL …)` do fluxo, que a CLI já
 diagnostica em stderr com os bytes já entregues preservados

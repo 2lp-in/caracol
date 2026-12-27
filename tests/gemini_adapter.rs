@@ -182,17 +182,16 @@ fn status_51_e_erro_com_status_e_meta_do_servidor() {
     assert_eq!(erro.code(), "ERR_PROTOCOL");
     let texto = erro.to_string();
     assert!(texto.contains("51"), "sem o status: {texto}");
-    assert!(texto.contains("pagina nao encontrada"), "sem o META: {texto}");
+    assert!(
+        texto.contains("pagina nao encontrada"),
+        "sem o META: {texto}"
+    );
 }
 
 #[test]
 fn status_60_e_recusa_explicita_de_certificado() {
     let server = BenchServer::start();
-    server.route(
-        "/restrito",
-        "60 certificado de cliente necessario",
-        b"",
-    );
+    server.route("/restrito", "60 certificado de cliente necessario", b"");
     let port = GeminiPort::new();
     let erro = fetch(&port, &server.url("/restrito")).unwrap_err();
     assert_eq!(erro.code(), "ERR_PROTOCOL");
@@ -378,8 +377,5 @@ fn binario_status_51_sai_9_com_erro_nomeado() {
     assert_eq!(output.status.code(), Some(9));
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.contains("ERR_PROTOCOL"), "stderr: {stderr}");
-    assert!(
-        stderr.contains("pagina nao encontrada"),
-        "stderr: {stderr}"
-    );
+    assert!(stderr.contains("pagina nao encontrada"), "stderr: {stderr}");
 }

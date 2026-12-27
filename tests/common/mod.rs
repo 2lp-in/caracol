@@ -130,11 +130,9 @@ impl BenchServer {
 }
 
 fn bench_server_config() -> Arc<ServerConfig> {
-    let certified = rcgen::generate_simple_self_signed(vec![
-        "localhost".to_string(),
-        "127.0.0.1".to_string(),
-    ])
-    .expect("certificado autoassinado da bancada");
+    let certified =
+        rcgen::generate_simple_self_signed(vec!["localhost".to_string(), "127.0.0.1".to_string()])
+            .expect("certificado autoassinado da bancada");
     let cert: CertificateDer<'static> = certified.cert.der().clone();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
         certified.signing_key.serialize_der(),
@@ -175,11 +173,7 @@ fn handle(
         .expect("pedidos da bancada")
         .push(request_line.clone());
     let path = request_path(&request_line);
-    let route = routes
-        .lock()
-        .expect("rotas da bancada")
-        .get(&path)
-        .cloned();
+    let route = routes.lock().expect("rotas da bancada").get(&path).cloned();
     let stream = reader.get_mut();
     match route {
         Some(Route::Respond {

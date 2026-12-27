@@ -135,7 +135,7 @@ fn fluxo_de_iterador_so_avanca_quando_pedido() {
         contador.set(contador.get() + 1);
         Ok::<Vec<u8>, CaracolError>(vec![i])
     });
-    let mut fluxo = BodyStream::from_iter(iter);
+    let mut fluxo = BodyStream::from_iterator(iter);
     assert_eq!(avancos.get(), 0);
     assert_eq!(fluxo.next_chunk().unwrap().unwrap(), vec![0]);
     assert_eq!(avancos.get(), 1);
