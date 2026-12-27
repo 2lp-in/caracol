@@ -113,17 +113,31 @@ impl ProtocolPort for GeminiPort {
         }
         let (host, port) = authority(&request.url)?;
         let mut stream = self.connect(&request.url, &host, port)?;
-        let line = format!("{}\r\n", request.url.as_str());
-        stream.write_all(line.as_bytes()).map_err(|error| {
-            CaracolError::Protocol {
-                message: format!("falha ao escrever o pedido: {error}"),
-            }
-        })?;
-        stream.flush().map_err(|error| CaracolError::Protocol {
-            message: format!("falha ao escrever o pedido: {error}"),
-        })?;
+        write_request(&mut stream, &request.url)?;
         let (status, meta) = read_status_line(&mut stream)?;
-        match status {
+        respond(request, stream, status, meta)
+    }
+}
+
+/// Escreve o pedido no fio: a URL crua + CRLF, byte a byte.
+fn write_request(stream: &mut TlsStream, url: &Url) -> Result<(), CaracolError> {
+    let falha = |error: std::io::Error| CaracolError::Protocol {
+        message: format!("falha ao escrever o pedido: {error}"),
+    };
+    let line = format!("{}\r\n", url.as_str());
+    stream.write_all(line.as_bytes()).map_err(falha)?;
+    stream.flush().map_err(falha)
+}
+
+/// O desfecho de uma linha de status já lida: a tabela da spec
+/// §6 que o desenho registra.
+fn respond(
+    request: &Request,
+    stream: TlsStream,
+    status: u16,
+    meta: String,
+) -> Result<Response, CaracolError> {
+    match status {
             20 => {
                 let mime = if meta.is_empty() {
                     "text/gemini".to_string()
@@ -441,15 +455,9 @@ fn resolve_location(base: &str, target: &str) -> String {
 /// Separa o restante de uma URL (`autoridade/caminho?query`) em
 /// autoridade e caminho (sem a query).
 fn split_authority_path(rest: &str) -> (&str, &str) {
-    let (before_query, _) = match rest.split_once('?') {
-        Some((before, _)) => (before, ()),
-        None => (rest, ()),
-    };
+    let before_query = rest.split_once('?').map_or(rest, |(before, _)| before);
     match before_query.find('/') {
-        Some(idx) => (
-            &before_query[..idx],
-            &before_query[idx..],
-        ),
+        Some(idx) => (&before_query[..idx], &before_query[idx..]),
         None => (before_query, ""),
     }
 }
