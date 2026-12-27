@@ -37,7 +37,7 @@ opções:
 códigos de saída: 0 sucesso · 2 ERR_USAGE · 3 ERR_INVALID_URL ·
 4 ERR_UNKNOWN_SCHEME · 5 ERR_NOT_IN_V1 · 6 ERR_NO_ADAPTER ·
 7 ERR_TOO_MANY_REDIRECTS · 8 ERR_UNSUPPORTED_METHOD ·
-9 ERR_PROTOCOL · 10 ERR_IO
+9 ERR_PROTOCOL · 10 ERR_IO · 11 ERR_INPUT_REQUIRED
 ";
 
 /// Opções da invocação, já analisadas.
@@ -136,6 +136,7 @@ pub fn exit_code_for(error: &CaracolError) -> i32 {
         CaracolError::TooManyRedirects { .. } => 7,
         CaracolError::UnsupportedMethod { .. } => 8,
         CaracolError::Protocol { .. } => 9,
+        CaracolError::InputRequired { .. } => 11,
     }
 }
 

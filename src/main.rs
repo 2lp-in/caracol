@@ -1,15 +1,16 @@
 //! Binário `caracol`: o adaptador fino de I/O sobre `caracol::cli`.
 //!
 //! Lê o argv, resolve o destino do corpo (stdout ou o arquivo de
-//! `-o`), monta o registro — vazio nesta fase da V1, porque os
-//! adaptadores reais são os tickets #5 (Gemini) e #9 (IPFS) — e
-//! devolve ao processo o código de saída da CLI. Nenhuma regra mora
-//! aqui; a lógica está em `caracol::cli`.
+//! `-o`), monta o registro — com o adaptador Gemini do ticket #5;
+//! `ipfs`/`ipns` seguem sem adaptador até o #9 — e devolve ao
+//! processo o código de saída da CLI. Nenhuma regra mora aqui; a
+//! lógica está em `caracol::cli`.
 
 use std::fs::File;
 use std::io::{self, Write};
 
 use caracol::cli::{self, Parsed};
+use caracol::gemini::GeminiPort;
 use caracol::registry::Registry;
 
 fn main() {
@@ -28,7 +29,8 @@ fn run(args: &[String]) -> i32 {
             0
         }
         Ok(Parsed::Run(options)) => {
-            let registry = Registry::new();
+            let mut registry = Registry::new();
+            registry.register("gemini", Box::new(GeminiPort::new()));
             let stderr = io::stderr();
             let mut diag = stderr.lock();
             match &options.output {

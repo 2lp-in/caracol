@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "caracol"
-version = "0.1.0-dev.28+20261227.459ae77"
+version = "0.1.0-dev.29+20261227.5d3f635"
 dependencies = [
  "rcgen",
  "rustls",

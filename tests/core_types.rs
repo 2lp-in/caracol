@@ -128,9 +128,11 @@ fn erro_not_in_v1_nomeia_a_fase() {
 #[test]
 fn fluxo_de_iterador_so_avanca_quando_pedido() {
     use std::cell::Cell;
-    let avancos = Cell::new(0);
-    let iter = (0..3).map(|i| {
-        avancos.set(avancos.get() + 1);
+    use std::rc::Rc;
+    let avancos = Rc::new(Cell::new(0));
+    let contador = Rc::clone(&avancos);
+    let iter = (0..3).map(move |i| {
+        contador.set(contador.get() + 1);
         Ok::<Vec<u8>, CaracolError>(vec![i])
     });
     let mut fluxo = BodyStream::from_iter(iter);

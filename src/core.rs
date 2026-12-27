@@ -136,6 +136,18 @@ impl BodyStream {
         }
     }
 
+    /// Fluxo preguiçoso sobre um iterador de pedaços qualquer —
+    /// é como os adaptadores reais (#5 Gemini, #9 IPFS) entregam
+    /// o corpo sem bufferizar a resposta inteira.
+    pub fn from_iter<I>(iter: I) -> BodyStream
+    where
+        I: Iterator<Item = Result<Vec<u8>, CaracolError>> + 'static,
+    {
+        BodyStream {
+            inner: Box::new(iter),
+        }
+    }
+
     /// Corpo inteiro, fatiado em pedaços de até `chunk_size` bytes.
     pub fn from_bytes(bytes: Vec<u8>, chunk_size: usize) -> BodyStream {
         let size = chunk_size.max(1);

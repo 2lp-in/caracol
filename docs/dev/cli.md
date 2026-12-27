@@ -99,6 +99,7 @@ Um código por classe de erro, estável:
 | 8 | `ERR_UNSUPPORTED_METHOD` |
 | 9 | `ERR_PROTOCOL` |
 | 10 | `ERR_IO` (abrir/escrever o destino do corpo) |
+| 11 | `ERR_INPUT_REQUIRED` (status 10/11 do Gemini sem `--input`; a variante nasceu no ticket #5, a flag é do #6) |
 
 ## Fora deste ticket
 

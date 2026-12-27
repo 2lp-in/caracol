@@ -124,7 +124,10 @@ fn bench_server_config() -> Arc<ServerConfig> {
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
         certified.signing_key.serialize_der(),
     ));
-    let config = ServerConfig::builder()
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("versões de protocolo do rustls")
         .with_no_client_auth()
         .with_single_cert(vec![cert], key)
         .expect("configuração TLS da bancada");

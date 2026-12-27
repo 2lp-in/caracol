@@ -114,6 +114,15 @@ do corpo vira item `Err(ERR_PROTOCOL …)` do fluxo, que a CLI já
 diagnostica em stderr com os bytes já entregues preservados
 (desenho do #4).
 
+O fim do corpo é o **fechamento da conexão** — é o delimitador
+que o protocolo Gemini define. Servidor real fecha o soquete sem
+cerimônia, e o rustls devolve `UnexpectedEof` na leitura seguinte
+ao último byte quando não houve `close_notify`: esse erro, e só
+ele, vira fim de fluxo no iterador do corpo (é a orientação do
+próprio manual do rustls para protocolos delimitados por
+fechamento). Qualquer outro erro de leitura no meio do corpo é
+`ERR_PROTOCOL` de verdade.
+
 Erros de transporte (DNS, conexão recusada, falha de handshake,
 EOF antes da linha de status) → `ERR_PROTOCOL` com a causa na
 mensagem.
