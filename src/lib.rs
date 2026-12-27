@@ -5,6 +5,7 @@
 //! está em `docs/dev/nucleo-e-porta.md`; a norma, em
 //! `docs/dev/spec-v1.md`.
 
+pub mod cli;
 pub mod contract;
 pub mod core;
 pub mod error;

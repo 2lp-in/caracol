@@ -99,13 +99,7 @@ fn max_redirects_invalido_e_erro_de_uso() {
 
 #[test]
 fn header_valido_e_repetivel() {
-    let options = run(&[
-        "-H",
-        "X-Um: 1",
-        "-H",
-        "X-Dois: dois",
-        "gemini://a.exemplo/",
-    ]);
+    let options = run(&["-H", "X-Um: 1", "-H", "X-Dois: dois", "gemini://a.exemplo/"]);
     assert_eq!(
         options.headers,
         vec![

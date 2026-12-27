@@ -85,10 +85,7 @@ fn metodo_em_esquema_da_v1_e_recusado_no_binario() {
 
 #[test]
 fn output_cria_o_arquivo_mesmo_em_erro_de_despacho() {
-    let caminho = std::env::temp_dir().join(format!(
-        "caracol-cli-output-{}",
-        std::process::id()
-    ));
+    let caminho = std::env::temp_dir().join(format!("caracol-cli-output-{}", std::process::id()));
     let caminho_str = caminho.to_string_lossy().into_owned();
     let (code, _, _) = roda_binario(&["-o", caminho_str.as_str(), "gemini://a.exemplo/"]);
     assert_eq!(code, 6);

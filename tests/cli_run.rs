@@ -4,7 +4,7 @@
 
 use std::io::Write;
 
-use caracol::cli::{build_request, execute, parse_args, Parsed};
+use caracol::cli::{Parsed, build_request, execute, parse_args};
 use caracol::core::{BodyStream, Method, Request, Response};
 use caracol::error::CaracolError;
 use caracol::fake::FakePort;
@@ -28,10 +28,7 @@ fn registry_com_fake(fake: FakePort) -> Registry {
     registry
 }
 
-fn roda(
-    valores: &[&str],
-    registry: &Registry,
-) -> (i32, Vec<u8>, String) {
+fn roda(valores: &[&str], registry: &Registry) -> (i32, Vec<u8>, String) {
     let options = options(valores);
     let mut corpo: Vec<u8> = Vec::new();
     let mut diag: Vec<u8> = Vec::new();
