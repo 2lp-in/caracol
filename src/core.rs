@@ -102,11 +102,17 @@ impl Request {
 
     /// Header pelo nome, sem distinguir maiúsculas.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        find_header(&self.headers, name)
     }
+}
+
+/// Busca de header sem distinguir maiúsculas, compartilhada por
+/// `Request` e `Response`.
+pub(crate) fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
 }
 
 /// Fluxo de bytes do corpo da resposta: pedaços que podem falhar.
@@ -172,9 +178,6 @@ impl Response {
 
     /// Header pelo nome, sem distinguir maiúsculas.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        find_header(&self.headers, name)
     }
 }

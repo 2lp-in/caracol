@@ -41,18 +41,28 @@ impl RedirectPolicy {
                 });
             }
             followed += 1;
-            let mut next = Request::new(&location)?;
-            next.headers = current.headers.clone();
-            if response.status == 303 {
-                next.method = Method::Get;
-                next.body = None;
-            } else {
-                next.method = current.method;
-                next.body = current.body.clone();
-            }
-            current = next;
+            current = next_request(&current, &location, response.status)?;
         }
     }
+}
+
+/// Monta o pedido seguinte de um redirect: 303 vira GET sem corpo;
+/// os demais preservam método, headers e corpo.
+fn next_request(
+    current: &Request,
+    location: &str,
+    status: u16,
+) -> Result<Request, CaracolError> {
+    let mut next = Request::new(location)?;
+    next.headers = current.headers.clone();
+    if status == 303 {
+        next.method = Method::Get;
+        next.body = None;
+    } else {
+        next.method = current.method;
+        next.body = current.body.clone();
+    }
+    Ok(next)
 }
 
 fn redirect_location(response: &Response) -> Option<&str> {
