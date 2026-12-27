@@ -10,7 +10,8 @@ use crate::port::ProtocolPort;
 
 fn fetch_ok<P: ProtocolPort + ?Sized>(port: &P, url: &str) -> crate::core::Response {
     let request = Request::new(url).expect("URL do contrato deve ser válida");
-    port.fetch(&request).expect("fetch do contrato deve funcionar")
+    port.fetch(&request)
+        .expect("fetch do contrato deve funcionar")
 }
 
 /// O corpo chega íntegro e na ordem, qualquer que seja o fatiamento.
@@ -63,9 +64,9 @@ pub fn assert_port_does_not_follow_redirects<P: ProtocolPort + ?Sized>(
 /// silenciosa por parte de quem chama.
 pub fn assert_error_code<P: ProtocolPort + ?Sized>(port: &P, url: &str, expected_code: &str) {
     let request = Request::new(url).expect("URL do contrato deve ser válida");
-    let error = port
-        .fetch(&request)
-        .err()
-        .expect("fetch deveria falhar neste caso do contrato");
+    let error = match port.fetch(&request) {
+        Ok(_) => panic!("fetch deveria falhar neste caso do contrato"),
+        Err(error) => error,
+    };
     assert_eq!(error.code(), expected_code, "código divergente para {url}");
 }

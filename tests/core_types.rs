@@ -89,10 +89,8 @@ fn erros_expoem_codigo_nomeado_no_display() {
 
 #[test]
 fn body_stream_entrega_pedacos_em_ordem_e_depois_none() {
-    let mut corpo = caracol::core::BodyStream::from_chunks(vec![
-        Ok(b"ab".to_vec()),
-        Ok(b"cd".to_vec()),
-    ]);
+    let mut corpo =
+        caracol::core::BodyStream::from_chunks(vec![Ok(b"ab".to_vec()), Ok(b"cd".to_vec())]);
     assert_eq!(corpo.next_chunk().unwrap().unwrap(), b"ab");
     assert_eq!(corpo.next_chunk().unwrap().unwrap(), b"cd");
     assert!(corpo.next_chunk().is_none());

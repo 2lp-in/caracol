@@ -48,11 +48,7 @@ impl RedirectPolicy {
 
 /// Monta o pedido seguinte de um redirect: 303 vira GET sem corpo;
 /// os demais preservam método, headers e corpo.
-fn next_request(
-    current: &Request,
-    location: &str,
-    status: u16,
-) -> Result<Request, CaracolError> {
+fn next_request(current: &Request, location: &str, status: u16) -> Result<Request, CaracolError> {
     let mut next = Request::new(location)?;
     next.headers = current.headers.clone();
     if status == 303 {

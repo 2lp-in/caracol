@@ -48,7 +48,10 @@ impl fmt::Display for CaracolError {
                 )
             }
             CaracolError::NoAdapter { scheme } => {
-                write!(f, "ERR_NO_ADAPTER: nenhum adaptador registrado para {scheme}")
+                write!(
+                    f,
+                    "ERR_NO_ADAPTER: nenhum adaptador registrado para {scheme}"
+                )
             }
             CaracolError::InvalidUrl(input) => {
                 write!(f, "ERR_INVALID_URL: URL malformada: {input}")

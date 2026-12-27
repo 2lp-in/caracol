@@ -139,7 +139,10 @@ fn fake_registra_os_pedidos_recebidos() {
     let _ = fake.fetch(&req).unwrap();
     let registrados = fake.requests();
     assert_eq!(registrados.len(), 1);
-    assert_eq!(registrados[0].url.as_str(), "gemini://capsula.exemplo/pagina");
+    assert_eq!(
+        registrados[0].url.as_str(),
+        "gemini://capsula.exemplo/pagina"
+    );
 }
 
 #[test]

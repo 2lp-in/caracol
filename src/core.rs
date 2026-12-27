@@ -17,9 +17,8 @@ impl Url {
         let (scheme, rest) = input.split_once("://").ok_or_else(invalid)?;
         let mut chars = scheme.chars();
         let first_ok = chars.next().is_some_and(|c| c.is_ascii_lowercase());
-        let rest_ok = chars.all(|c| {
-            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '-' | '.')
-        });
+        let rest_ok = chars
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '+' | '-' | '.'));
         if !first_ok || !rest_ok {
             return Err(invalid());
         }
