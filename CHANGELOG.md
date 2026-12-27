@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.1] - 2026-12-27
 
+### Documentation
+- spec da V1 e ADRs 0001-0004 em docs/dev (ref #2 - ph3)
+
 ### Maintenance
 - lockfile inicial do workspace (ref #1)
 - **site:** banner institucional do projeto (ref #1)
