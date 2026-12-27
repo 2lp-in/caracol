@@ -64,3 +64,12 @@ impl Registry {
         }
     }
 }
+
+/// O registro inteiro como uma porta: delega a `dispatch`, para a
+/// política de redirects do núcleo rodar sobre o registro sem
+/// conhecer o despacho por esquema.
+impl ProtocolPort for Registry {
+    fn fetch(&self, request: &Request) -> Result<Response, CaracolError> {
+        self.dispatch(request)
+    }
+}
