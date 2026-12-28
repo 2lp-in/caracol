@@ -116,11 +116,8 @@ impl GeminiPort {
         // pinar só depois de um handshake bom e traduzir a
         // recusa da TOFU no erro nomeado.
         if let Err(error) = conn.complete_io(&mut tcp) {
-            if let Some(changed) = slot_cert_changed(&slot, &key) {
-                return Err(changed);
-            }
-            if let Some(failure) = slot_failure(&slot) {
-                return Err(CaracolError::Protocol { message: failure });
+            if let Some(slot_error) = slot_error(&slot, &key) {
+                return Err(slot_error);
             }
             return Err(CaracolError::Protocol {
                 message: format!("falha no handshake TLS com {host}: {error}"),
@@ -134,18 +131,12 @@ impl GeminiPort {
     /// registrou: primeira visita pina, aceite pontual atualiza.
     /// Digital que casou (ou slot vazio) não toca na store.
     fn persist_decision(&self, key: &str, slot: &Arc<Mutex<TofuSlot>>) -> Result<(), CaracolError> {
+        if let Some(slot_error) = slot_error(slot, key) {
+            return Err(slot_error);
+        }
         let fingerprint = match &*slot.lock().expect("slot TOFU") {
             TofuSlot::First(fingerprint) | TofuSlot::Accepted(fingerprint) => fingerprint.clone(),
-            TofuSlot::Changed { .. } => {
-                return Err(slot_cert_changed(slot, key)
-                    .expect("slot de divergência vira ERR_CERT_CHANGED"));
-            }
-            TofuSlot::Failed(message) => {
-                return Err(CaracolError::Protocol {
-                    message: message.clone(),
-                });
-            }
-            TofuSlot::Known | TofuSlot::Pending => return Ok(()),
+            _ => return Ok(()),
         };
         let mut store = Store::load(self.store_path.clone())?;
         store.insert(key, &fingerprint);
@@ -166,22 +157,20 @@ enum TofuSlot {
     Failed(String),
 }
 
-/// O `ERR_CERT_CHANGED` de um slot de divergência, se for um.
-fn slot_cert_changed(slot: &Arc<Mutex<TofuSlot>>, key: &str) -> Option<CaracolError> {
+/// O erro que um slot de desfecho ruim representa, se for um:
+/// divergência vira `ERR_CERT_CHANGED`; falha de leitura da
+/// store vira `ERR_PROTOCOL` com a causa. Slots de sucesso não
+/// são erro.
+fn slot_error(slot: &Arc<Mutex<TofuSlot>>, key: &str) -> Option<CaracolError> {
     match &*slot.lock().expect("slot TOFU") {
         TofuSlot::Changed { stored, presented } => Some(CaracolError::CertChanged {
             host: key.to_string(),
             stored: stored.clone(),
             presented: presented.clone(),
         }),
-        _ => None,
-    }
-}
-
-/// A falha registrada no slot (store ilegível), se houver.
-fn slot_failure(slot: &Arc<Mutex<TofuSlot>>) -> Option<String> {
-    match &*slot.lock().expect("slot TOFU") {
-        TofuSlot::Failed(message) => Some(message.clone()),
+        TofuSlot::Failed(message) => Some(CaracolError::Protocol {
+            message: message.clone(),
+        }),
         _ => None,
     }
 }
