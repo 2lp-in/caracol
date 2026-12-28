@@ -1,6 +1,6 @@
 [package]
 name = "caracol"
-version = "0.1.0-dev.45+20261228.1726e3e"
+version = "0.1.0-dev.46+20261228.76b4f75"
 edition = "2024"
 description = "Repositório provisionado sob conformidade com a norma GOST v3."
 license = "GPL-3.0"
