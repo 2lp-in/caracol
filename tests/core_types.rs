@@ -1,6 +1,6 @@
 //! Tipos do núcleo: Url, Method, Request e o modelo de erros.
 
-use caracol::core::{Method, Request, Url};
+use caracol::core::{BodyStream, Method, Request, Url};
 use caracol::error::CaracolError;
 
 #[test]
@@ -123,4 +123,21 @@ fn erro_not_in_v1_nomeia_a_fase() {
     assert_eq!(erro.code(), "ERR_NOT_IN_V1");
     assert!(erro.to_string().contains("hyper"));
     assert!(erro.to_string().contains('2'));
+}
+
+#[test]
+fn fluxo_de_iterador_so_avanca_quando_pedido() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let avancos = Rc::new(Cell::new(0));
+    let contador = Rc::clone(&avancos);
+    let iter = (0..3).map(move |i| {
+        contador.set(contador.get() + 1);
+        Ok::<Vec<u8>, CaracolError>(vec![i])
+    });
+    let mut fluxo = BodyStream::from_iterator(iter);
+    assert_eq!(avancos.get(), 0);
+    assert_eq!(fluxo.next_chunk().unwrap().unwrap(), vec![0]);
+    assert_eq!(avancos.get(), 1);
+    assert_eq!(fluxo.collect().unwrap(), vec![1, 2]);
 }

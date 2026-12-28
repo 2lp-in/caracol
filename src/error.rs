@@ -18,6 +18,11 @@ pub enum CaracolError {
     /// Método (ou corpo) que o esquema não suporta: os esquemas da
     /// V1 são somente leitura (spec §§3 e 5).
     UnsupportedMethod { scheme: String, method: String },
+    /// O servidor pediu input (status 10/11 do Gemini) e esta
+    /// invocação não tem resposta: responder é com `--input`
+    /// (ticket #6). `prompt` é o pedido do servidor; `sensitive`
+    /// marca o status 11, cujo valor respondido nunca é ecoado.
+    InputRequired { prompt: String, sensitive: bool },
     /// Cadeia de redirects além do teto da política.
     TooManyRedirects { max: usize },
     /// Erro devolvido por um adaptador de protocolo.
@@ -33,6 +38,7 @@ impl CaracolError {
             CaracolError::NoAdapter { .. } => "ERR_NO_ADAPTER",
             CaracolError::InvalidUrl(_) => "ERR_INVALID_URL",
             CaracolError::UnsupportedMethod { .. } => "ERR_UNSUPPORTED_METHOD",
+            CaracolError::InputRequired { .. } => "ERR_INPUT_REQUIRED",
             CaracolError::TooManyRedirects { .. } => "ERR_TOO_MANY_REDIRECTS",
             CaracolError::Protocol { .. } => "ERR_PROTOCOL",
         }
@@ -65,6 +71,19 @@ impl fmt::Display for CaracolError {
                     f,
                     "ERR_UNSUPPORTED_METHOD: método {method} não suportado por {scheme} na V1 (somente leitura)"
                 )
+            }
+            CaracolError::InputRequired { prompt, sensitive } => {
+                if *sensitive {
+                    write!(
+                        f,
+                        "ERR_INPUT_REQUIRED: o servidor pediu input sensível: {prompt} (responda com --input <texto>)"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "ERR_INPUT_REQUIRED: o servidor pediu input: {prompt} (responda com --input <texto>)"
+                    )
+                }
             }
             CaracolError::TooManyRedirects { max } => {
                 write!(f, "ERR_TOO_MANY_REDIRECTS: mais de {max} redirects")

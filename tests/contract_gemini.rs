@@ -1,0 +1,84 @@
+//! Suíte de contrato da porta, rodada contra o adaptador Gemini
+//! de verdade e o servidor de bancada (TLS local, hermético) —
+//! a mesma suíte que o fake passa em `tests/contract_fake.rs`.
+
+#[allow(dead_code)]
+mod common;
+
+use caracol::contract;
+use caracol::core::Request;
+use caracol::gemini::GeminiPort;
+use caracol::redirect::RedirectPolicy;
+use common::BenchServer;
+
+#[test]
+fn contrato_corpo_integro_e_na_ordem() {
+    let server = BenchServer::start();
+    server.route("/pagina", "20 text/gemini", b"# Ola\nmundo gemini");
+    let port = GeminiPort::new();
+    contract::assert_body_intact(&port, &server.url("/pagina"), b"# Ola\nmundo gemini");
+}
+
+#[test]
+fn contrato_corpo_em_pedacos_chega_integro() {
+    let server = BenchServer::start();
+    server.route_in_pieces("/lento", "20 text/plain", b"0123456789abcdef", 8);
+    let port = GeminiPort::new();
+    contract::assert_body_intact(&port, &server.url("/lento"), b"0123456789abcdef");
+}
+
+#[test]
+fn contrato_status_e_headers_como_vieram() {
+    let server = BenchServer::start();
+    server.route("/pagina", "20 text/gemini; charset=utf-8", b"# Ola");
+    let port = GeminiPort::new();
+    contract::assert_status_and_header(
+        &port,
+        &server.url("/pagina"),
+        20,
+        "Content-Type",
+        "text/gemini; charset=utf-8",
+    );
+}
+
+#[test]
+fn contrato_porta_nao_segue_redirect_sozinha() {
+    let server = BenchServer::start();
+    let destino = server.url("/nova");
+    server.route("/velha", &format!("30 {destino}"), b"");
+    let port = GeminiPort::new();
+    contract::assert_port_does_not_follow_redirects(&port, &server.url("/velha"), &destino);
+}
+
+#[test]
+fn contrato_erro_do_adaptador_propaga_com_codigo() {
+    let server = BenchServer::start();
+    server.route("/sumiu", "51 nao encontrado", b"");
+    let port = GeminiPort::new();
+    contract::assert_error_code(&port, &server.url("/sumiu"), "ERR_PROTOCOL");
+}
+
+#[test]
+fn politica_do_nucleo_segue_cadeia_dentro_do_teto() {
+    let server = BenchServer::start();
+    server.route("/a", &format!("30 {}", server.url("/b")), b"");
+    server.route("/b", &format!("31 {}", server.url("/fim")), b"");
+    server.route("/fim", "20 text/gemini", b"chegou");
+    let port = GeminiPort::new();
+    let request = Request::new(&server.url("/a")).unwrap();
+    let mut response = RedirectPolicy::default().follow(&port, &request).unwrap();
+    assert_eq!(response.status, 20);
+    assert_eq!(response.body.collect().unwrap(), b"chegou");
+}
+
+#[test]
+fn politica_do_nucleo_estoura_teto_em_laco() {
+    let server = BenchServer::start();
+    let alvo = server.url("/laco");
+    server.route("/laco", &format!("30 {alvo}"), b"");
+    let port = GeminiPort::new();
+    let request = Request::new(&alvo).unwrap();
+    let policy = RedirectPolicy { max_redirects: 2 };
+    let erro = policy.follow(&port, &request).unwrap_err();
+    assert_eq!(erro.code(), "ERR_TOO_MANY_REDIRECTS");
+}
