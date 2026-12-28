@@ -228,6 +228,38 @@ fn teto_de_redirects_vale_tambem_com_input() {
 }
 
 #[test]
+fn resposta_nao_consome_degrau_de_redirect() {
+    // Com o teto em zero, redirect é recusado, mas a resposta
+    // ao 10/11 não é redirect: ela acontece e o pedido
+    // respondido é buscado.
+    let port = StubPort::new();
+    port.pede_input("gemini://capsula/busca", false);
+    port.respond("gemini://capsula/busca?x", 20, b"achou");
+    let request = Request::new("gemini://capsula/busca").unwrap();
+    let policy = InputPolicy {
+        input: Some("x".to_string()),
+        redirects: RedirectPolicy { max_redirects: 0 },
+    };
+    let mut response = policy.follow(&port, &request).unwrap();
+    assert_eq!(corpo(&mut response), b"achou");
+    assert_eq!(port.requests().len(), 2);
+}
+
+#[test]
+fn redirect_com_teto_zero_e_recusado_mesmo_com_input() {
+    let port = StubPort::new();
+    port.redirect("gemini://capsula/a", "gemini://capsula/b");
+    let request = Request::new("gemini://capsula/a").unwrap();
+    let policy = InputPolicy {
+        input: Some("x".to_string()),
+        redirects: RedirectPolicy { max_redirects: 0 },
+    };
+    let erro = policy.follow(&port, &request).unwrap_err();
+    assert_eq!(erro.code(), "ERR_TOO_MANY_REDIRECTS");
+    assert_eq!(port.requests().len(), 1);
+}
+
+#[test]
 fn sem_pedido_de_input_a_politica_e_so_redirect() {
     let port = StubPort::new();
     port.respond("gemini://capsula/pagina", 20, b"direto");
