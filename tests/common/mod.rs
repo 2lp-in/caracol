@@ -65,10 +65,7 @@ impl BenchServer {
                 // A configuração corrente: rotação de certificado
                 // troca o que as PRÓXIMAS conexões recebem, no
                 // mesmo host:porta.
-                let config = config
-                    .read()
-                    .expect("configuração da bancada")
-                    .clone();
+                let config = config.read().expect("configuração da bancada").clone();
                 thread::spawn(move || handle(stream, config, routes, requests));
             }
         });
@@ -204,9 +201,12 @@ fn handle(
     routes: Arc<Mutex<HashMap<String, Route>>>,
     requests: Arc<Mutex<Vec<String>>>,
 ) {
-    // Leitura com timeout curto: quem nunca escreve o pedido
-    // (cliente quebrado) não segura a bancada — nem a suíte.
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+    // Leitura com timeout folgado: quem nunca escreve o pedido
+    // (cliente quebrado) não segura a bancada — nem a suíte —,
+    // mas o handshake sob carga (esteira, mutação) tem tempo de
+    // se completar; com 1 s a bancada derrubava handshakes
+    // legítimos e a prova ficava corrida.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let raw = stream.try_clone().ok();
     let Ok(conn) = ServerConnection::new(config) else {

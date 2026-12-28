@@ -58,8 +58,14 @@ fn cert_changed_tem_saida_13() {
     assert_eq!(erro.code(), "ERR_CERT_CHANGED");
     assert_eq!(exit_code_for(&erro), 13);
     let texto = erro.to_string();
-    assert!(texto.contains("capsula.exemplo:1965"), "sem o host: {texto}");
+    assert!(
+        texto.contains("capsula.exemplo:1965"),
+        "sem o host: {texto}"
+    );
     assert!(texto.contains(&"a".repeat(64)), "sem a guardada: {texto}");
-    assert!(texto.contains(&"b".repeat(64)), "sem a apresentada: {texto}");
+    assert!(
+        texto.contains(&"b".repeat(64)),
+        "sem a apresentada: {texto}"
+    );
     assert!(texto.contains("--accept-cert"), "sem o remédio: {texto}");
 }

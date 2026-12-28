@@ -27,9 +27,7 @@ fn digital_e_o_sha256_do_der() {
 #[test]
 fn parse_aceita_comentarios_e_linhas_em_branco() {
     let (a, b) = ("a".repeat(64), "b".repeat(64));
-    let texto = format!(
-        "# store de teste\n\n127.0.0.1:1965 {a}\ncapsula.exemplo:1965 {b}\n"
-    );
+    let texto = format!("# store de teste\n\n127.0.0.1:1965 {a}\ncapsula.exemplo:1965 {b}\n");
     let mapa = parse_store(&texto).unwrap();
     assert_eq!(mapa.len(), 2);
     assert_eq!(mapa.get("127.0.0.1:1965"), Some(&a));
@@ -61,6 +59,22 @@ fn parse_rejeita_linha_sem_digital() {
 #[test]
 fn parse_rejeita_digital_que_nao_e_sha256_hex() {
     let erro = parse_store("capsula.exemplo:1965 xyz!\n").unwrap_err();
+    assert_eq!(erro.code(), "ERR_PROTOCOL");
+}
+
+#[test]
+fn parse_rejeita_digital_curta_mesmo_hex() {
+    // Tamanho e alfabeto são as duas metades da validação:
+    // curta e só-hex também não é um SHA-256.
+    let erro = parse_store("capsula.exemplo:1965 aaaa\n").unwrap_err();
+    assert_eq!(erro.code(), "ERR_PROTOCOL");
+}
+
+#[test]
+fn parse_rejeita_digital_do_tamanho_certo_com_caractere_fora_do_hex() {
+    let mut digital = "a".repeat(63);
+    digital.push('!');
+    let erro = parse_store(&format!("capsula.exemplo:1965 {digital}\n")).unwrap_err();
     assert_eq!(erro.code(), "ERR_PROTOCOL");
 }
 
@@ -116,10 +130,7 @@ fn decisao_sem_entrada_pina() {
 #[test]
 fn decisao_com_digital_igual_casa() {
     let digital = "a".repeat(64);
-    assert_eq!(
-        decide(Some(&digital), &digital, false),
-        Decision::Match
-    );
+    assert_eq!(decide(Some(&digital), &digital, false), Decision::Match);
     assert_eq!(decide(Some(&digital), &digital, true), Decision::Match);
 }
 
@@ -144,10 +155,7 @@ fn decisao_com_digital_diferente_com_aceite_atualiza() {
 }
 
 fn diretorio_temporario(nome: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "caracol-tofu-pure-{}-{nome}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("caracol-tofu-pure-{}-{nome}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
@@ -157,6 +165,28 @@ fn store_inexistente_carrega_vazia() {
     let dir = diretorio_temporario("inexistente");
     let store = Store::load(dir.join("sub/known_hosts")).unwrap();
     assert!(store.is_empty());
+}
+
+#[test]
+fn store_em_caminho_que_e_diretorio_e_erro_nao_store_vazia() {
+    // Ler um diretório falha sem ser NotFound: não pode virar
+    // "store vazia" — estado de confiança ilegível é fail-fast.
+    let dir = diretorio_temporario("diretorio");
+    std::fs::create_dir_all(&dir).unwrap();
+    let erro = Store::load(dir.clone()).unwrap_err();
+    assert_eq!(erro.code(), "ERR_PROTOCOL");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn store_com_entrada_nao_e_vazia() {
+    let dir = diretorio_temporario("nao-vazia");
+    let caminho = dir.join("known_hosts");
+    let mut store = Store::load(caminho).unwrap();
+    assert!(store.is_empty());
+    store.insert("a.exemplo:1965", &"a".repeat(64));
+    assert!(!store.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "caracol"
-version = "0.1.0-dev.47+20261228.dd15812"
+version = "0.1.0-dev.48+20261228.cd9d21d"
 dependencies = [
  "aws-lc-rs",
  "rcgen",

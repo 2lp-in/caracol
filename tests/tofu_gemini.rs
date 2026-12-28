@@ -22,10 +22,8 @@ use caracol::tofu::fingerprint_hex;
 use common::BenchServer;
 
 fn diretorio_temporario(nome: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "caracol-tofu-gemini-{}-{nome}",
-        std::process::id()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("caracol-tofu-gemini-{}-{nome}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -154,6 +152,25 @@ fn entrada_removida_volta_a_ser_primeira_visita() {
 }
 
 #[test]
+fn store_malformada_e_erro_de_protocolo_com_a_causa() {
+    let dir = diretorio_temporario("malformada");
+    let store = dir.join("known_hosts");
+    std::fs::write(&store, "isto nao e uma store valida\n").unwrap();
+    let server = BenchServer::start();
+    server.route("/pagina", "20 text/gemini", b"corpo");
+    let port = GeminiPort::with_tofu_store(store, false);
+    let erro = fetch(&port, &server.url("/pagina")).unwrap_err();
+    assert_eq!(erro.code(), "ERR_PROTOCOL");
+    assert!(
+        erro.to_string().contains("malformada"),
+        "sem a causa da store: {erro}"
+    );
+    // Nenhum pedido chegou: sem store confiável não há fetch.
+    assert!(server.requests().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn handshake_quebrado_nao_pina_nada() {
     let dir = diretorio_temporario("quebrado");
     let store = dir.join("known_hosts");
@@ -171,10 +188,7 @@ fn handshake_quebrado_nao_pina_nada() {
     let port = GeminiPort::with_tofu_store(store.clone(), false);
     let erro = fetch(&port, &format!("gemini://127.0.0.1:{porta}/pagina")).unwrap_err();
     assert_eq!(erro.code(), "ERR_PROTOCOL");
-    assert!(
-        !store.exists(),
-        "handshake quebrado não pode criar a store"
-    );
+    assert!(!store.exists(), "handshake quebrado não pode criar a store");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
