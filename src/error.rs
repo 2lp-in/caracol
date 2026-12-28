@@ -23,6 +23,11 @@ pub enum CaracolError {
     /// (ticket #6). `prompt` é o pedido do servidor; `sensitive`
     /// marca o status 11, cujo valor respondido nunca é ecoado.
     InputRequired { prompt: String, sensitive: bool },
+    /// A URL respondida ao status 10/11 (a mesma URL + `?` + o
+    /// valor codificado) passaria do teto que o protocolo
+    /// Gemini impõe à URL do pedido (ticket #6). O valor nunca
+    /// aparece aqui — só os tamanhos.
+    InputTooLong { len: usize, max: usize },
     /// Cadeia de redirects além do teto da política.
     TooManyRedirects { max: usize },
     /// Erro devolvido por um adaptador de protocolo.
@@ -39,6 +44,7 @@ impl CaracolError {
             CaracolError::InvalidUrl(_) => "ERR_INVALID_URL",
             CaracolError::UnsupportedMethod { .. } => "ERR_UNSUPPORTED_METHOD",
             CaracolError::InputRequired { .. } => "ERR_INPUT_REQUIRED",
+            CaracolError::InputTooLong { .. } => "ERR_INPUT_TOO_LONG",
             CaracolError::TooManyRedirects { .. } => "ERR_TOO_MANY_REDIRECTS",
             CaracolError::Protocol { .. } => "ERR_PROTOCOL",
         }
@@ -84,6 +90,12 @@ impl fmt::Display for CaracolError {
                         "ERR_INPUT_REQUIRED: o servidor pediu input: {prompt} (responda com --input <texto>)"
                     )
                 }
+            }
+            CaracolError::InputTooLong { len, max } => {
+                write!(
+                    f,
+                    "ERR_INPUT_TOO_LONG: a URL respondida teria {len} bytes, além do teto de {max} do protocolo"
+                )
             }
             CaracolError::TooManyRedirects { max } => {
                 write!(f, "ERR_TOO_MANY_REDIRECTS: mais de {max} redirects")

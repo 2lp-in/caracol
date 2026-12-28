@@ -137,7 +137,12 @@ fn binario_responde_11_sem_vazar_o_segredo() {
         b"dentro",
     );
     let output = Command::new(env!("CARGO_BIN_EXE_caracol"))
-        .args([server.url("/segredo"), "--input".to_string(), SEGREDO.to_string(), "-v".to_string()])
+        .args([
+            server.url("/segredo"),
+            "--input".to_string(),
+            SEGREDO.to_string(),
+            "-v".to_string(),
+        ])
         .output()
         .expect("o binário caracol deve rodar");
     assert_eq!(output.status.code(), Some(0));

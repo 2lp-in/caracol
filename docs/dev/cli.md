@@ -46,6 +46,9 @@ cumpre e o que ficou de fora, e por quê.
   `ERR_USAGE` nomeando o método.
 - `-d <dados>` — define o corpo (bytes do argumento) e implica
   `POST` quando `-X` não foi dado, como no curl.
+- `--input <texto>` — alimenta a política de input do núcleo
+  (ticket #6, `docs/dev/input.md`): a resposta ao status 10/11
+  do Gemini, como query da nova requisição.
 - `--max-redirects <n>` — alimenta a `RedirectPolicy` (padrão 5,
   o da spec §5).
 
@@ -100,11 +103,14 @@ Um código por classe de erro, estável:
 | 9 | `ERR_PROTOCOL` |
 | 10 | `ERR_IO` (abrir/escrever o destino do corpo) |
 | 11 | `ERR_INPUT_REQUIRED` (status 10/11 do Gemini sem `--input`; a variante nasceu no ticket #5, a flag é do #6) |
+| 12 | `ERR_INPUT_TOO_LONG` (URL respondida além do teto de 1024 bytes do protocolo; ticket #6) |
 
 ## Fora deste ticket
 
-- `--input` — é do ticket #6 (resposta ao status 10/11 do Gemini).
-  Nesta entrega a flag é desconhecida e cai em `ERR_USAGE`.
+- `--input` — era do ticket #6 (resposta ao status 10/11 do
+  Gemini), entregue lá: a flag alimenta a política de input do
+  núcleo (`docs/dev/input.md`), o despacho do `execute` passa
+  por ela e a tabela acima ganhou o código 12.
 - Adaptadores reais — Gemini é o #5, IPFS é o #9. O binário nasce
   com o registro vazio: esquema da V1 responde `ERR_NO_ADAPTER` até
   os adaptadores chegarem. A prova da CLI é contra o adaptador fake.

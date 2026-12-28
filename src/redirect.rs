@@ -47,8 +47,14 @@ impl RedirectPolicy {
 }
 
 /// Monta o pedido seguinte de um redirect: 303 vira GET sem corpo;
-/// os demais preservam método, headers e corpo.
-fn next_request(current: &Request, location: &str, status: u16) -> Result<Request, CaracolError> {
+/// os demais preservam método, headers e corpo. `pub(crate)`:
+/// a política de input (`src/input.rs`) reusa as regras daqui
+/// em vez de copiá-las.
+pub(crate) fn next_request(
+    current: &Request,
+    location: &str,
+    status: u16,
+) -> Result<Request, CaracolError> {
     let mut next = Request::new(location)?;
     next.headers = current.headers.clone();
     if status == 303 {
@@ -61,7 +67,7 @@ fn next_request(current: &Request, location: &str, status: u16) -> Result<Reques
     Ok(next)
 }
 
-fn redirect_location(response: &Response) -> Option<&str> {
+pub(crate) fn redirect_location(response: &Response) -> Option<&str> {
     if REDIRECT_STATUSES.contains(&response.status) {
         response.header("location")
     } else {

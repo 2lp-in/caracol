@@ -13,6 +13,7 @@ use std::io::Write;
 
 use crate::core::{Method, Request, Response, Url};
 use crate::error::CaracolError;
+use crate::input::InputPolicy;
 use crate::redirect::RedirectPolicy;
 use crate::registry::{Registry, SchemeClass, classify};
 
@@ -30,6 +31,7 @@ opções:
   -d <dados>            corpo do pedido (implica POST quando -X falta)
   -A <agente>           header User-Agent do pedido
   --max-redirects <n>   teto de redirects (padrão: 5)
+  --input <texto>       resposta ao status 10/11 do Gemini (o valor vai como query)
   -v                    diagnósticos em stderr
   --version             imprime a versão e sai
   -h, --help            esta ajuda
@@ -37,7 +39,8 @@ opções:
 códigos de saída: 0 sucesso · 2 ERR_USAGE · 3 ERR_INVALID_URL ·
 4 ERR_UNKNOWN_SCHEME · 5 ERR_NOT_IN_V1 · 6 ERR_NO_ADAPTER ·
 7 ERR_TOO_MANY_REDIRECTS · 8 ERR_UNSUPPORTED_METHOD ·
-9 ERR_PROTOCOL · 10 ERR_IO · 11 ERR_INPUT_REQUIRED
+9 ERR_PROTOCOL · 10 ERR_IO · 11 ERR_INPUT_REQUIRED ·
+12 ERR_INPUT_TOO_LONG
 ";
 
 /// Opções da invocação, já analisadas.
@@ -51,6 +54,7 @@ pub struct Options {
     pub data: Option<Vec<u8>>,
     pub user_agent: Option<String>,
     pub max_redirects: usize,
+    pub input: Option<String>,
     pub verbose: bool,
 }
 
@@ -65,6 +69,7 @@ impl Default for Options {
             data: None,
             user_agent: None,
             max_redirects: 5,
+            input: None,
             verbose: false,
         }
     }
@@ -137,6 +142,7 @@ pub fn exit_code_for(error: &CaracolError) -> i32 {
         CaracolError::UnsupportedMethod { .. } => 8,
         CaracolError::Protocol { .. } => 9,
         CaracolError::InputRequired { .. } => 11,
+        CaracolError::InputTooLong { .. } => 12,
     }
 }
 
@@ -214,6 +220,10 @@ fn parse_long(
                     "valor inválido para --max-redirects: {value} (esperado um número)"
                 ))
             })?;
+            Ok(None)
+        }
+        "input" => {
+            options.input = Some(take_value("--input", inline, iter)?);
             Ok(None)
         }
         _ => Err(usage(format!("opção desconhecida: --{name}"))),
@@ -362,8 +372,11 @@ pub fn execute(
             request.url.as_str()
         );
     }
-    let policy = RedirectPolicy {
-        max_redirects: options.max_redirects,
+    let policy = InputPolicy {
+        input: options.input.clone(),
+        redirects: RedirectPolicy {
+            max_redirects: options.max_redirects,
+        },
     };
     let mut response = match policy.follow(registry, &request) {
         Ok(response) => response,
