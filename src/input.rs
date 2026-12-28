@@ -6,13 +6,15 @@
 //! responde é esta política, irmã da de redirects: com o valor
 //! presente, o pedido que recebeu o 10/11 é refeito uma única
 //! vez com o valor como query; sem o valor, ou com o pedido
-//! repetido depois da resposta, o erro nomeado propaga. O
-//! desenho está em `docs/dev/input.md`.
+//! repetido depois da resposta, o erro nomeado propaga. O laço
+//! que executa é o de sessão do núcleo (`redirect::drive`),
+//! compartilhado com a política de redirects. O desenho está
+//! em `docs/dev/input.md`.
 
 use crate::core::{Request, Response, Url};
 use crate::error::CaracolError;
 use crate::port::ProtocolPort;
-use crate::redirect::{RedirectPolicy, next_request, redirect_location};
+use crate::redirect::RedirectPolicy;
 
 /// Teto da URL respondida, em bytes: o teto que o protocolo
 /// Gemini impõe à URL de qualquer pedido.
@@ -71,43 +73,20 @@ impl InputPolicy {
     /// destino ou até estourar o teto (`ERR_TOO_MANY_REDIRECTS`,
     /// contador único — a resposta não o zera); o primeiro
     /// `ERR_INPUT_REQUIRED` com valor presente vira o pedido
-    /// respondido; qualquer outro erro propaga como veio.
+    /// respondido; qualquer outro erro propaga como veio. O
+    /// laço é o de sessão do núcleo (`redirect::drive`), o mesmo
+    /// da política de redirects.
     pub fn follow<P: ProtocolPort + ?Sized>(
         &self,
         port: &P,
         request: &Request,
     ) -> Result<Response, CaracolError> {
-        let mut current = request.clone();
-        let mut followed = 0usize;
-        let mut answered = false;
-        loop {
-            match port.fetch(&current) {
-                Ok(response) => {
-                    let location = match redirect_location(&response) {
-                        Some(location) => location.to_string(),
-                        None => return Ok(response),
-                    };
-                    if followed >= self.redirects.max_redirects {
-                        return Err(CaracolError::TooManyRedirects {
-                            max: self.redirects.max_redirects,
-                        });
-                    }
-                    followed += 1;
-                    current = next_request(&current, &location, response.status)?;
-                }
-                Err(error) => {
-                    if !answered
-                        && let Some(value) = &self.input
-                        && matches!(error, CaracolError::InputRequired { .. })
-                    {
-                        answered = true;
-                        current = answered_request(&current, value)?;
-                        continue;
-                    }
-                    return Err(error);
-                }
-            }
-        }
+        crate::redirect::drive(
+            port,
+            request,
+            self.redirects.max_redirects,
+            self.input.as_deref(),
+        )
     }
 }
 
@@ -116,7 +95,9 @@ impl InputPolicy {
 /// preservando método, headers e corpo. A URL respondida nunca
 /// entra em mensagem de erro: se a remontagem falhar, o erro
 /// não a carrega (o valor de um 11 não vaza nem codificado).
-fn answered_request(current: &Request, value: &str) -> Result<Request, CaracolError> {
+/// `pub(crate)`: quem a chama é o laço de sessão
+/// (`redirect::drive`).
+pub(crate) fn answered_request(current: &Request, value: &str) -> Result<Request, CaracolError> {
     let url = answered_url(&current.url, value)?;
     let mut next = Request::new(&url).map_err(|_| CaracolError::Protocol {
         message: "a URL respondida não pôde ser remontada".to_string(),

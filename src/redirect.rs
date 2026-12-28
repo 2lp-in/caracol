@@ -27,21 +27,49 @@ impl RedirectPolicy {
         port: &P,
         request: &Request,
     ) -> Result<Response, CaracolError> {
-        let mut current = request.clone();
-        let mut followed = 0usize;
-        loop {
-            let response = port.fetch(&current)?;
-            let location = match redirect_location(&response) {
-                Some(location) => location.to_string(),
-                None => return Ok(response),
-            };
-            if followed >= self.max_redirects {
-                return Err(CaracolError::TooManyRedirects {
-                    max: self.max_redirects,
-                });
+        drive(port, request, self.max_redirects, None)
+    }
+}
+
+/// O laço de sessão do núcleo, compartilhado pelas políticas de
+/// redirects e de input (`src/input.rs`): busca pela porta,
+/// segue redirects até o teto (contador único) e — quando
+/// `input` traz o valor da `--input` — responde ao primeiro
+/// `ERR_INPUT_REQUIRED` com o pedido respondido, uma única vez.
+/// Sem valor, é exatamente a política de redirects.
+pub(crate) fn drive<P: ProtocolPort + ?Sized>(
+    port: &P,
+    request: &Request,
+    max_redirects: usize,
+    input: Option<&str>,
+) -> Result<Response, CaracolError> {
+    let mut current = request.clone();
+    let mut followed = 0usize;
+    let mut answered = false;
+    loop {
+        match port.fetch(&current) {
+            Ok(response) => {
+                let location = match redirect_location(&response) {
+                    Some(location) => location.to_string(),
+                    None => return Ok(response),
+                };
+                if followed >= max_redirects {
+                    return Err(CaracolError::TooManyRedirects { max: max_redirects });
+                }
+                followed += 1;
+                current = next_request(&current, &location, response.status)?;
             }
-            followed += 1;
-            current = next_request(&current, &location, response.status)?;
+            Err(error) => {
+                if !answered
+                    && let Some(value) = input
+                    && matches!(error, CaracolError::InputRequired { .. })
+                {
+                    answered = true;
+                    current = crate::input::answered_request(&current, value)?;
+                    continue;
+                }
+                return Err(error);
+            }
         }
     }
 }

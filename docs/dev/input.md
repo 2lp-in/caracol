@@ -31,11 +31,13 @@ CLI. Quem responde é a **política de input do núcleo**
 (`InputPolicy`), irmã da política de redirects:
 
 - `InputPolicy { input: Option<String>, redirects:
-  RedirectPolicy }`, com `follow(port, request)` dirigindo um
-  laço único: busca; redirect segue pelas regras do #3 (teto
-  único pra invocação inteira, a resposta **não** zera o
-  contador); erro `InputRequired` com valor presente e ainda
-  não respondido → monta o pedido respondido e continua o laço.
+  RedirectPolicy }`, com `follow(port, request)` dirigindo o
+  laço de sessão do núcleo (`redirect::drive`, compartilhado
+  com a política de redirects): busca; redirect segue pelas
+  regras do #3 (teto único pra invocação inteira, a resposta
+  **não** zera o contador); erro `InputRequired` com valor
+  presente e ainda não respondido → monta o pedido respondido
+  e continua o laço.
 - O pedido respondido sai do pedido **corrente** — a URL que de
   fato recebeu o 10/11, mesmo depois de redirects — com o
   método, os headers e o corpo do corrente preservados (na V1,
