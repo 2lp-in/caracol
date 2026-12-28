@@ -21,10 +21,10 @@ fn accept_cert_desligado_por_padrao() {
 
 #[test]
 fn accept_cert_liga_a_flag() {
-    let options = options(&["gemini://capsula.exemplo/", "--accept-cert"]);
-    assert!(options.accept_cert);
-    let options = options(&["--accept-cert", "gemini://capsula.exemplo/"]);
-    assert!(options.accept_cert);
+    let depois = options(&["gemini://capsula.exemplo/", "--accept-cert"]);
+    assert!(depois.accept_cert);
+    let antes = options(&["--accept-cert", "gemini://capsula.exemplo/"]);
+    assert!(antes.accept_cert);
 }
 
 #[test]

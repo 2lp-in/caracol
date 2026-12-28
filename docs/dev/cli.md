@@ -51,6 +51,10 @@ cumpre e o que ficou de fora, e por quê.
   do Gemini, como query da nova requisição.
 - `--max-redirects <n>` — alimenta a `RedirectPolicy` (padrão 5,
   o da spec §5).
+- `--accept-cert` — o aceite pontual da TOFU (ticket #7,
+  `docs/dev/tofu.md`): sem valor; liga nas `Options` e quem o
+  consome é o `main`, ao montar o adaptador Gemini com a store
+  padrão. A CLI em si não decide confiança.
 
 ## Recusa explícita onde não cabe
 
@@ -104,6 +108,7 @@ Um código por classe de erro, estável:
 | 10 | `ERR_IO` (abrir/escrever o destino do corpo) |
 | 11 | `ERR_INPUT_REQUIRED` (status 10/11 do Gemini sem `--input`; a variante nasceu no ticket #5, a flag é do #6) |
 | 12 | `ERR_INPUT_TOO_LONG` (URL respondida além do teto de 1024 bytes do protocolo; ticket #6) |
+| 13 | `ERR_CERT_CHANGED` (certificado diverge da store TOFU; ticket #7) |
 
 ## Fora deste ticket
 

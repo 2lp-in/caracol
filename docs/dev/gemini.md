@@ -35,13 +35,12 @@ as fronteiras com os tickets #6 e #7, e o que foi recusado.
   cliente usa um verificador próprio que aceita qualquer
   certificado apresentado, delegando só a verificação de assinaturas
   do handshake ao provedor. Nenhuma raiz pública é carregada.
-- **Fronteira com o #7 (TOFU), explícita:** este verificador é o
-  estado *pré-TOFU*. O #7 o substitui por pinagem de impressão
-  digital (store XDG, `ERR_CERT_CHANGED` em divergência). O ponto
-  de troca é um só: a função que monta a configuração do cliente
-  neste módulo. Até lá, o Caracol aceita o certificado que o
-  servidor apresentar — decisão registrada aqui e no laudo, não
-  silenciosa.
+- **TOFU (ticket #7, entregue):** a pinagem de impressão
+  digital substituiu o verificador pré-TOFU exatamente neste
+  ponto — a função que monta a configuração do cliente. O
+  desenho vigente é o de `docs/dev/tofu.md`: store XDG em
+  `known_hosts`, `ERR_CERT_CHANGED` em divergência, aceite
+  pontual com `--accept-cert`.
 
 ## Pedido
 
@@ -167,7 +166,8 @@ Provas deste ticket:
 - `--input` (resposta ao 10/11) — ticket #6, entregue como
   política do núcleo (`docs/dev/input.md`).
 - TOFU (store de impressões digitais, `ERR_CERT_CHANGED`) —
-  ticket #7; a fronteira está desenhada acima.
+  era o ticket #7; entregue lá, no desenho de
+  `docs/dev/tofu.md`.
 - Certificado de cliente (status 60) — fora da V1 (spec §3); aqui
   é recusa explícita, não gestão.
 - Renderização de gemtext — papel do Agregore; o corpo sai cru.

@@ -32,6 +32,7 @@ opções:
   -A <agente>           header User-Agent do pedido
   --max-redirects <n>   teto de redirects (padrão: 5)
   --input <texto>       resposta ao status 10/11 do Gemini (o valor vai como query)
+  --accept-cert         aceita, só nesta invocação, um certificado trocado (TOFU)
   -v                    diagnósticos em stderr
   --version             imprime a versão e sai
   -h, --help            esta ajuda
@@ -40,7 +41,7 @@ códigos de saída: 0 sucesso · 2 ERR_USAGE · 3 ERR_INVALID_URL ·
 4 ERR_UNKNOWN_SCHEME · 5 ERR_NOT_IN_V1 · 6 ERR_NO_ADAPTER ·
 7 ERR_TOO_MANY_REDIRECTS · 8 ERR_UNSUPPORTED_METHOD ·
 9 ERR_PROTOCOL · 10 ERR_IO · 11 ERR_INPUT_REQUIRED ·
-12 ERR_INPUT_TOO_LONG
+12 ERR_INPUT_TOO_LONG · 13 ERR_CERT_CHANGED
 ";
 
 /// Opções da invocação, já analisadas.
@@ -55,6 +56,7 @@ pub struct Options {
     pub user_agent: Option<String>,
     pub max_redirects: usize,
     pub input: Option<String>,
+    pub accept_cert: bool,
     pub verbose: bool,
 }
 
@@ -70,6 +72,7 @@ impl Default for Options {
             user_agent: None,
             max_redirects: 5,
             input: None,
+            accept_cert: false,
             verbose: false,
         }
     }
@@ -143,6 +146,7 @@ pub fn exit_code_for(error: &CaracolError) -> i32 {
         CaracolError::Protocol { .. } => 9,
         CaracolError::InputRequired { .. } => 11,
         CaracolError::InputTooLong { .. } => 12,
+        CaracolError::CertChanged { .. } => 13,
     }
 }
 
@@ -224,6 +228,13 @@ fn parse_long(
         }
         "input" => {
             options.input = Some(take_value("--input", inline, iter)?);
+            Ok(None)
+        }
+        "accept-cert" => {
+            if inline.is_some() {
+                return Err(usage("--accept-cert não aceita valor"));
+            }
+            options.accept_cert = true;
             Ok(None)
         }
         _ => Err(usage(format!("opção desconhecida: --{name}"))),

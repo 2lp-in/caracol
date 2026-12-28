@@ -18,6 +18,16 @@ pub enum CaracolError {
     /// Método (ou corpo) que o esquema não suporta: os esquemas da
     /// V1 são somente leitura (spec §§3 e 5).
     UnsupportedMethod { scheme: String, method: String },
+    /// O certificado apresentado por um host diverge do que a
+    /// store TOFU guardou na primeira visita (ticket #7): a
+    /// digital guardada e a apresentada vão na variante, pra
+    /// mensagem as nomear. Aceitar é ato explícito
+    /// (`--accept-cert` ou remover a entrada), nunca automático.
+    CertChanged {
+        host: String,
+        stored: String,
+        presented: String,
+    },
     /// O servidor pediu input (status 10/11 do Gemini) e esta
     /// invocação não tem resposta: responder é com `--input`
     /// (ticket #6). `prompt` é o pedido do servidor; `sensitive`
@@ -43,6 +53,7 @@ impl CaracolError {
             CaracolError::NoAdapter { .. } => "ERR_NO_ADAPTER",
             CaracolError::InvalidUrl(_) => "ERR_INVALID_URL",
             CaracolError::UnsupportedMethod { .. } => "ERR_UNSUPPORTED_METHOD",
+            CaracolError::CertChanged { .. } => "ERR_CERT_CHANGED",
             CaracolError::InputRequired { .. } => "ERR_INPUT_REQUIRED",
             CaracolError::InputTooLong { .. } => "ERR_INPUT_TOO_LONG",
             CaracolError::TooManyRedirects { .. } => "ERR_TOO_MANY_REDIRECTS",
@@ -76,6 +87,16 @@ impl fmt::Display for CaracolError {
                 write!(
                     f,
                     "ERR_UNSUPPORTED_METHOD: método {method} não suportado por {scheme} na V1 (somente leitura)"
+                )
+            }
+            CaracolError::CertChanged {
+                host,
+                stored,
+                presented,
+            } => {
+                write!(
+                    f,
+                    "ERR_CERT_CHANGED: o certificado de {host} mudou: digital guardada {stored}, apresentada {presented} (se a troca for legítima, repita com --accept-cert ou remova a entrada de {host} da store TOFU)"
                 )
             }
             CaracolError::InputRequired { prompt, sensitive } => {

@@ -47,7 +47,7 @@ impl BenchServer {
         let port = listener.local_addr().expect("endereço da bancada").port();
         let routes: Arc<Mutex<HashMap<String, Route>>> = Arc::new(Mutex::new(HashMap::new()));
         let requests: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let (config, der) = bench_server_config();
+        let (config, der) = build_server_config();
         let config = Arc::new(RwLock::new(config));
         let cert_der = Arc::new(Mutex::new(der));
         let server = BenchServer {
@@ -92,7 +92,7 @@ impl BenchServer {
     /// novo, gerado na hora, e devolve os bytes DER dele. As
     /// conexões seguintes apresentam o certificado novo.
     pub fn rotate_certificate(&self) -> Vec<u8> {
-        let (config, der) = bench_server_config();
+        let (config, der) = build_server_config();
         *self.config.write().expect("configuração da bancada") = config;
         *self.cert_der.lock().expect("certificado da bancada") = der.clone();
         der
@@ -164,7 +164,22 @@ impl BenchServer {
     }
 }
 
-fn bench_server_config() -> (Arc<ServerConfig>, Vec<u8>) {
+/// A bancada sobe, tem porta e certificado, e a rotação troca
+/// o certificado apresentado mantendo o host:porta. (Teste da
+/// própria bancada: mora aqui porque é incluída como módulo
+/// pelos binários de teste que a usam.)
+#[test]
+fn bench_server_config() {
+    let server = BenchServer::start();
+    assert!(server.port() > 0);
+    let original = server.certificate_der();
+    assert!(!original.is_empty());
+    let rotated = server.rotate_certificate();
+    assert_ne!(rotated, original);
+    assert_eq!(server.certificate_der(), rotated);
+}
+
+fn build_server_config() -> (Arc<ServerConfig>, Vec<u8>) {
     let certified =
         rcgen::generate_simple_self_signed(vec!["localhost".to_string(), "127.0.0.1".to_string()])
             .expect("certificado autoassinado da bancada");
