@@ -133,6 +133,16 @@ fn contrato_detecta_erro_ausente() {
 }
 
 #[test]
+#[should_panic]
+fn contrato_detecta_input_ausente() {
+    // A rota responde 20 e a asserção espera um pedido de input:
+    // sem o pânico, a asserção de contrato do #6 não prova nada
+    // (mutante dela substituída por () escapou na rodada 1).
+    let fake = fake_com_rota();
+    contract::assert_input_required(&fake, "gemini://capsula.exemplo/pagina", false);
+}
+
+#[test]
 fn fake_registra_os_pedidos_recebidos() {
     let fake = fake_com_rota();
     let req = Request::new("gemini://capsula.exemplo/pagina").unwrap();

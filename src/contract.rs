@@ -6,6 +6,7 @@
 //! contra si antes de serem aceitos.
 
 use crate::core::Request;
+use crate::error::CaracolError;
 use crate::port::ProtocolPort;
 
 fn fetch_ok<P: ProtocolPort + ?Sized>(port: &P, url: &str) -> crate::core::Response {
@@ -58,6 +59,28 @@ pub fn assert_port_does_not_follow_redirects<P: ProtocolPort + ?Sized>(
         Some(expected_location),
         "Location divergente para {url}"
     );
+}
+
+/// O adaptador pede input (status 10/11 do Gemini) com o erro
+/// nomeado `ERR_INPUT_REQUIRED`, marcando a sensibilidade que a
+/// spec §6 manda — responder é da política de input do núcleo
+/// (ticket #6), nunca do adaptador.
+pub fn assert_input_required<P: ProtocolPort + ?Sized>(port: &P, url: &str, sensitive: bool) {
+    let request = Request::new(url).expect("URL do contrato deve ser válida");
+    match port.fetch(&request) {
+        Ok(_) => panic!("fetch deveria pedir input neste caso do contrato"),
+        Err(CaracolError::InputRequired {
+            sensitive: found, ..
+        }) => {
+            assert_eq!(found, sensitive, "sensibilidade divergente para {url}");
+        }
+        Err(error) => {
+            panic!(
+                "esperava ERR_INPUT_REQUIRED para {url}, veio {}",
+                error.code()
+            )
+        }
+    }
 }
 
 /// O erro do adaptador propaga com o código nomeado, sem tradução

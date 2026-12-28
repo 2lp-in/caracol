@@ -59,6 +59,33 @@ fn contrato_erro_do_adaptador_propaga_com_codigo() {
 }
 
 #[test]
+fn contrato_status_10_pede_input() {
+    let server = BenchServer::start();
+    server.route("/pergunta", "10 Como voce se chama?", b"");
+    let port = GeminiPort::new();
+    contract::assert_input_required(&port, &server.url("/pergunta"), false);
+}
+
+#[test]
+fn contrato_status_11_pede_input_sensivel() {
+    let server = BenchServer::start();
+    server.route("/segredo", "11 Senha:", b"");
+    let port = GeminiPort::new();
+    contract::assert_input_required(&port, &server.url("/segredo"), true);
+}
+
+#[test]
+#[should_panic]
+fn contrato_detecta_sensibilidade_divergente() {
+    // A rota é 10 (não sensível) e a asserção espera sensível:
+    // a asserção de contrato tem que pegar a divergência.
+    let server = BenchServer::start();
+    server.route("/pergunta", "10 Como voce se chama?", b"");
+    let port = GeminiPort::new();
+    contract::assert_input_required(&port, &server.url("/pergunta"), true);
+}
+
+#[test]
 fn politica_do_nucleo_segue_cadeia_dentro_do_teto() {
     let server = BenchServer::start();
     server.route("/a", &format!("30 {}", server.url("/b")), b"");

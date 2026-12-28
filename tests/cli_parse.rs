@@ -165,10 +165,12 @@ fn flag_desconhecida_e_erro_de_uso_nomeado() {
 }
 
 #[test]
-fn input_e_do_ticket_6_e_ainda_desconhecido() {
-    let e = erro(&["--input", "resposta", "gemini://a.exemplo/"]);
-    assert_eq!(e.code(), "ERR_USAGE");
-    assert!(e.to_string().contains("--input"), "erro: {e}");
+fn input_chegou_no_ticket_6_e_e_conhecido() {
+    // No #4 esta prova era o contrário (a flag desconhecida
+    // caía em ERR_USAGE); a premissa expirou com o #6, que ligou
+    // a flag — a suíte detalhada dela mora em tests/input_cli.rs.
+    let o = run(&["--input", "resposta", "gemini://a.exemplo/"]);
+    assert_eq!(o.input.as_deref(), Some("resposta"));
 }
 
 #[test]

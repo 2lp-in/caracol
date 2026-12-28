@@ -78,8 +78,10 @@ Sem prompt, sem esperar teclado, sem travar: o adaptador responde
 o erro nomeado `ERR_INPUT_REQUIRED` (variante nova
 `InputRequired { prompt, sensitive }` do modelo de erros), com o
 META do servidor — que é o pedido dele — na mensagem. Responder ao
-pedido com `--input` é o ticket **#6**; aqui a flag segue fora e o
-erro é o comportamento correto e completo. O campo `sensitive`
+pedido com `--input` é o ticket **#6** — entregue lá, como
+política do núcleo (`docs/dev/input.md`), sem tocar neste
+adaptador: o erro segue sendo o sinal, e quem responde é a
+política. O campo `sensitive`
 distingue o 11 do 10 desde já, para o #6 nunca ecoar o valor
 respondido em log ou diagnóstico (spec §6).
 
@@ -162,7 +164,8 @@ Provas deste ticket:
 
 ## Fora deste ticket
 
-- `--input` (resposta ao 10/11) — ticket #6.
+- `--input` (resposta ao 10/11) — ticket #6, entregue como
+  política do núcleo (`docs/dev/input.md`).
 - TOFU (store de impressões digitais, `ERR_CERT_CHANGED`) —
   ticket #7; a fronteira está desenhada acima.
 - Certificado de cliente (status 60) — fora da V1 (spec §3); aqui

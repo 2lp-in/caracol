@@ -27,28 +27,80 @@ impl RedirectPolicy {
         port: &P,
         request: &Request,
     ) -> Result<Response, CaracolError> {
-        let mut current = request.clone();
-        let mut followed = 0usize;
-        loop {
-            let response = port.fetch(&current)?;
-            let location = match redirect_location(&response) {
-                Some(location) => location.to_string(),
-                None => return Ok(response),
-            };
-            if followed >= self.max_redirects {
-                return Err(CaracolError::TooManyRedirects {
-                    max: self.max_redirects,
-                });
+        drive(port, request, self.max_redirects, None)
+    }
+}
+
+/// O laço de sessão do núcleo, compartilhado pelas políticas de
+/// redirects e de input (`src/input.rs`): busca pela porta,
+/// segue redirects até o teto e — quando `input` traz o valor
+/// da `--input` — responde ao primeiro `ERR_INPUT_REQUIRED`
+/// com o pedido respondido, uma única vez. Sem valor, é
+/// exatamente a política de redirects.
+///
+/// Os degraus são um `for` sobre `0..=max_redirects` (o pedido
+/// inicial e um por redirect seguido), sem contador com
+/// aritmética própria: a rodada de mutação do #6 mostrou que
+/// um `+=` mutado pra `*=` transformava o laço em espera
+/// infinita (timeout), e a forma estrutural some com a classe.
+pub(crate) fn drive<P: ProtocolPort + ?Sized>(
+    port: &P,
+    request: &Request,
+    max_redirects: usize,
+    input: Option<&str>,
+) -> Result<Response, CaracolError> {
+    let mut current = request.clone();
+    let mut answered = false;
+    for _ in 0..=max_redirects {
+        let response = fetch_maybe_answered(port, &mut current, input, &mut answered)?;
+        match redirect_location(&response) {
+            Some(location) => {
+                let location = location.to_string();
+                current = next_request(&current, &location, response.status)?;
             }
-            followed += 1;
-            current = next_request(&current, &location, response.status)?;
+            None => return Ok(response),
+        }
+    }
+    Err(CaracolError::TooManyRedirects { max: max_redirects })
+}
+
+/// Busca o pedido corrente pela porta; se a porta pedir input
+/// e houver valor ainda não respondido, monta o pedido
+/// respondido e busca de novo. A resposta acontece no máximo
+/// uma vez e não consome degrau de redirect.
+fn fetch_maybe_answered<P: ProtocolPort + ?Sized>(
+    port: &P,
+    current: &mut Request,
+    input: Option<&str>,
+    answered: &mut bool,
+) -> Result<Response, CaracolError> {
+    loop {
+        match port.fetch(current) {
+            Ok(response) => return Ok(response),
+            Err(error) => {
+                if !*answered
+                    && let Some(value) = input
+                    && matches!(error, CaracolError::InputRequired { .. })
+                {
+                    *answered = true;
+                    *current = crate::input::answered_request(current, value)?;
+                    continue;
+                }
+                return Err(error);
+            }
         }
     }
 }
 
 /// Monta o pedido seguinte de um redirect: 303 vira GET sem corpo;
-/// os demais preservam método, headers e corpo.
-fn next_request(current: &Request, location: &str, status: u16) -> Result<Request, CaracolError> {
+/// os demais preservam método, headers e corpo. `pub(crate)`:
+/// a política de input (`src/input.rs`) reusa as regras daqui
+/// em vez de copiá-las.
+pub(crate) fn next_request(
+    current: &Request,
+    location: &str,
+    status: u16,
+) -> Result<Request, CaracolError> {
     let mut next = Request::new(location)?;
     next.headers = current.headers.clone();
     if status == 303 {
@@ -61,7 +113,7 @@ fn next_request(current: &Request, location: &str, status: u16) -> Result<Reques
     Ok(next)
 }
 
-fn redirect_location(response: &Response) -> Option<&str> {
+pub(crate) fn redirect_location(response: &Response) -> Option<&str> {
     if REDIRECT_STATUSES.contains(&response.status) {
         response.header("location")
     } else {
