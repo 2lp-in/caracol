@@ -660,6 +660,16 @@ async fn fetch_on_node(
     }
 }
 
+/// Analisa um caminho completo (`/ipfs/...`) na forma que a
+/// base entende: a falha é `ERR_PROTOCOL` nomeando o caminho
+/// recusado. Um só lugar pra análise — sonda e leitura do
+/// corpo partilham o caminho e o erro.
+fn parse_ipfs_path(full: &str) -> Result<IpfsPath, CaracolError> {
+    full.parse().map_err(|error| CaracolError::Protocol {
+        message: format!("caminho inválido {full}: {error}"),
+    })
+}
+
 /// O que a sonda do alvo encontrou: arquivo (com tamanho) ou
 /// diretório (com as entradas rasas).
 enum Probe {
@@ -671,9 +681,7 @@ enum Probe {
 /// tipo do alvo (diretório raiz ou o próprio arquivo) e as
 /// seguintes, sendo diretório, são as filhas.
 async fn probe_content(ipfs: &Ipfs, full: &str) -> Result<Probe, CaracolError> {
-    let path: IpfsPath = full.parse().map_err(|error| CaracolError::Protocol {
-        message: format!("caminho inválido {full}: {error}"),
-    })?;
+    let path = parse_ipfs_path(full)?;
     let mut stream = ipfs.ls_unixfs(path);
     let mut is_dir = false;
     let mut entries: Vec<DirEntry> = Vec::new();
@@ -728,12 +736,10 @@ async fn stream_cat(
     full: &str,
     chunk_tx: &mpsc::SyncSender<Result<Vec<u8>, CaracolError>>,
 ) {
-    let path: IpfsPath = match full.parse() {
+    let path = match parse_ipfs_path(full) {
         Ok(path) => path,
         Err(error) => {
-            let _ = chunk_tx.send(Err(CaracolError::Protocol {
-                message: format!("caminho inválido {full}: {error}"),
-            }));
+            let _ = chunk_tx.send(Err(error));
             return;
         }
     };
