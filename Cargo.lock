@@ -424,7 +424,7 @@ dependencies = [
 
 [[package]]
 name = "caracol"
-version = "0.1.0-dev.57+20261229.a3fcbdf"
+version = "0.1.0-dev.59+20261229.37e4975"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
