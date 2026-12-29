@@ -10,7 +10,7 @@ use caracol::contract::{
 };
 use caracol::core::Request;
 use caracol::fake::FakeIpfsBackend;
-use caracol::ipfs::{DirEntry, IpfsBackend, IpfsPort};
+use caracol::ipfs::{BackendContent, DirEntry, IpfsBackend, IpfsPort};
 use caracol::port::ProtocolPort;
 use caracol::registry::Registry;
 
@@ -127,6 +127,70 @@ fn superficie_fetch_erros_nomeados() {
         .with_method(caracol::core::Method::Post);
     let error = port.fetch(&request).expect_err("POST deve ser recusado");
     assert_eq!(error.code(), "ERR_UNSUPPORTED_METHOD");
+}
+
+// ---------------------------------------------------------------------
+// Provas negativas da suíte de contrato (rodada complementar da
+// ph7): os helpers de asserção precisam *falhar* quando a
+// expectativa está errada — sem estas provas, esvaziar o corpo de
+// um helper passaria batido (escapes reais da primeira rodada).
+// ---------------------------------------------------------------------
+
+#[test]
+#[should_panic(expected = "corpo divergente")]
+fn contrato_backend_arquivo_errado_panica() {
+    let backend = fake_backend();
+    assert_backend_file(&backend, ROOT, &["hello.txt"], b"conteudo errado\n");
+}
+
+#[test]
+#[should_panic(expected = "entradas divergentes")]
+fn contrato_backend_diretorio_errado_panica() {
+    let backend = fake_backend();
+    assert_backend_directory(&backend, TREE, &[], &["docs"]);
+}
+
+#[test]
+#[should_panic(expected = "CID divergente")]
+fn contrato_backend_nome_errado_panica() {
+    let backend = fake_backend();
+    assert_backend_resolves_name(&backend, "example.com", ROOT);
+}
+
+#[test]
+#[should_panic(expected = "código divergente")]
+fn contrato_backend_codigo_errado_panica() {
+    let backend = fake_backend();
+    assert_backend_error_code(&backend, ROOT, &["falta.txt"], "ERR_TIMEOUT");
+}
+
+/// O fatiamento programado no fake (`with_chunk_size`) é observável
+/// no fluxo: os pedaços chegam com o tamanho pedido, e sem
+/// programação o corpo vem num pedaço só (escape real da ph7: o
+/// construtor virando `Default::default()` não mudava nenhum
+/// corpo *coletado*, só o fatiamento).
+#[test]
+fn contrato_backend_respeita_o_fatiamento() {
+    fn tamanhos_dos_pedacos(backend: &FakeIpfsBackend) -> Vec<usize> {
+        let BackendContent::File { mut body, .. } = backend
+            .fetch(ROOT, &["hello.txt".to_string()])
+            .expect("fetch do arquivo do contrato")
+        else {
+            panic!("esperava arquivo, veio diretório");
+        };
+        let mut tamanhos = Vec::new();
+        while let Some(chunk) = body.next_chunk() {
+            tamanhos.push(chunk.expect("pedaço sem erro").len());
+        }
+        tamanhos
+    }
+
+    // fake_backend programa with_chunk_size(3): 19 bytes em 3+3+3+3+3+3+1.
+    assert_eq!(tamanhos_dos_pedacos(&fake_backend()), vec![3, 3, 3, 3, 3, 3, 1]);
+
+    let mut sem_fatia = FakeIpfsBackend::new();
+    sem_fatia.add_file(ROOT, &["hello.txt"], b"conteudo conhecido\n");
+    assert_eq!(tamanhos_dos_pedacos(&sem_fatia), vec![19]);
 }
 
 #[test]
