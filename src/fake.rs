@@ -153,8 +153,7 @@ impl FakeIpfsBackend {
 
     /// Programa um arquivo em `/ipfs/<root>/<path...>`.
     pub fn add_file(&mut self, root: &str, path: &[&str], body: &[u8]) {
-        self.files
-            .insert(Self::key(root, path), body.to_vec());
+        self.files.insert(Self::key(root, path), body.to_vec());
     }
 
     /// Programa um diretório (as entradas da listagem crua).
@@ -194,8 +193,11 @@ impl IpfsBackend for FakeIpfsBackend {
     }
 
     fn resolve_name(&self, name: &str) -> Result<String, CaracolError> {
-        self.names.get(name).cloned().ok_or_else(|| CaracolError::NotFound {
-            what: name.to_string(),
-        })
+        self.names
+            .get(name)
+            .cloned()
+            .ok_or_else(|| CaracolError::NotFound {
+                what: name.to_string(),
+            })
     }
 }

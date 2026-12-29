@@ -123,12 +123,13 @@ pub fn decode_segment(segment: &str) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(high), Some(low)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
-                out.push(high * 16 + low);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(high), Some(low)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
+        {
+            out.push(high * 16 + low);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
@@ -253,14 +254,8 @@ pub struct DirEntry {
 /// em fluxo, ou a listagem crua de um diretório.
 #[derive(Debug)]
 pub enum BackendContent {
-    File {
-        size: Option<u64>,
-        body: BodyStream,
-    },
-    Directory {
-        cid: String,
-        entries: Vec<DirEntry>,
-    },
+    File { size: Option<u64>, body: BodyStream },
+    Directory { cid: String, entries: Vec<DirEntry> },
 }
 
 /// A porta de backend IPFS: dois métodos, tipos do núcleo, erro
@@ -318,10 +313,8 @@ impl<B: IpfsBackend> ProtocolPort for IpfsPort<B> {
         match self.backend.fetch(&root, &path)? {
             BackendContent::File { size, body } => {
                 let name = path.last().map(String::as_str).unwrap_or("");
-                let mut headers = vec![(
-                    "Content-Type".to_string(),
-                    mime_for_name(name).to_string(),
-                )];
+                let mut headers =
+                    vec![("Content-Type".to_string(), mime_for_name(name).to_string())];
                 if let Some(size) = size {
                     headers.push(("Content-Length".to_string(), size.to_string()));
                 }
@@ -455,9 +448,7 @@ impl IpfsBackend for EmbedBackend {
             }
         };
         match head {
-            FetchHead::Directory { cid, entries } => {
-                Ok(BackendContent::Directory { cid, entries })
-            }
+            FetchHead::Directory { cid, entries } => Ok(BackendContent::Directory { cid, entries }),
             FetchHead::File { size } => {
                 let timeout = self.timeout;
                 let iter = std::iter::from_fn(move || match chunk_rx.recv_timeout(timeout) {
@@ -497,14 +488,11 @@ impl IpfsBackend for EmbedBackend {
 /// `127.0.0.1` (quem busca é quem disca), pares configurados
 /// como bootstrap e discados, e a DHT pública quando o modo é
 /// o de produção. Devolve o nó e o diretório a limpar.
-async fn start_session(
-    config: &EmbedBackend,
-) -> Result<(Ipfs, PathBuf), CaracolError> {
+async fn start_session(config: &EmbedBackend) -> Result<(Ipfs, PathBuf), CaracolError> {
     let session = SESSION_COUNTER.fetch_add(1, Ordering::SeqCst);
-    let workdir = config.temp_root.join(format!(
-        "caracol-ipfs-{}-{session}",
-        std::process::id()
-    ));
+    let workdir = config
+        .temp_root
+        .join(format!("caracol-ipfs-{}-{session}", std::process::id()));
     std::fs::create_dir_all(&workdir).map_err(|error| CaracolError::Protocol {
         message: format!(
             "falha ao criar o repo temporário em {}: {error}",
@@ -520,9 +508,7 @@ async fn start_session(
         match peer.parse::<Multiaddr>() {
             Ok(addr) => addrs.push(addr),
             Err(error) => {
-                return Err(fail(format!(
-                    "multiaddr de par inválido ({peer}): {error}"
-                )));
+                return Err(fail(format!("multiaddr de par inválido ({peer}): {error}")));
             }
         }
     }
@@ -919,9 +905,12 @@ async fn fetch_ipns_record(
     peer_id: PeerId,
     name: &str,
 ) -> Result<Option<String>, CaracolError> {
-    let stream = ipfs.dht_get(key).await.map_err(|error| CaracolError::Protocol {
-        message: format!("falha ao consultar a DHT pelo nome {name}: {error}"),
-    })?;
+    let stream = ipfs
+        .dht_get(key)
+        .await
+        .map_err(|error| CaracolError::Protocol {
+            message: format!("falha ao consultar a DHT pelo nome {name}: {error}"),
+        })?;
     let records = match tokio::time::timeout(config.timeout, stream.collect::<Vec<_>>()).await {
         Ok(records) => records,
         Err(_) => {
@@ -940,10 +929,7 @@ async fn fetch_ipns_record(
         }
         let is_better = match &best {
             None => true,
-            Some(current) => matches!(
-                decoded.compare(current),
-                Ok(std::cmp::Ordering::Greater)
-            ),
+            Some(current) => matches!(decoded.compare(current), Ok(std::cmp::Ordering::Greater)),
         };
         if is_better {
             best = Some(decoded);
@@ -964,9 +950,11 @@ async fn fetch_ipns_record(
 /// um destino que não é `/ipfs/` é nome sem destino.
 fn cid_from_resolved(resolved: &IpfsPath, name: &str) -> Result<String, CaracolError> {
     let text = resolved.to_string();
-    let rest = text.strip_prefix("/ipfs/").ok_or_else(|| CaracolError::NotFound {
-        what: name.to_string(),
-    })?;
+    let rest = text
+        .strip_prefix("/ipfs/")
+        .ok_or_else(|| CaracolError::NotFound {
+            what: name.to_string(),
+        })?;
     let cid = rest.split('/').next().unwrap_or_default();
     if cid.is_empty() {
         return Err(CaracolError::NotFound {

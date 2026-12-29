@@ -146,7 +146,12 @@ fn embed_descoberta_via_dht_local() {
 fn embed_nao_encontrado_em_diretorio_existente() {
     let info = ipfs_bench::start_provider();
     let backend = hermetic(&info.addr);
-    assert_backend_error_code(&backend, &info.dir_cid, &["nao-existe.txt"], "ERR_NOT_FOUND");
+    assert_backend_error_code(
+        &backend,
+        &info.dir_cid,
+        &["nao-existe.txt"],
+        "ERR_NOT_FOUND",
+    );
 }
 
 #[test]
@@ -172,10 +177,8 @@ fn embed_timeout_sem_pares() {
 #[test]
 fn embed_limpa_o_repo_temporario() {
     let info = ipfs_bench::start_provider();
-    let root = std::env::temp_dir().join(format!(
-        "caracol-ipfs-test-{}-limpeza",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("caracol-ipfs-test-{}-limpeza", std::process::id()));
     let backend = hermetic(&info.addr).with_temp_root(root.clone());
     assert_backend_file(&backend, &info.file_cid, &[], SOLO);
     // O diretório de trabalho da operação some com ela; o que
@@ -210,12 +213,7 @@ fn cli_executa_ipfs_pelo_registro() {
     let mut out: Vec<u8> = Vec::new();
     let mut diag: Vec<u8> = Vec::new();
     let code = cli::execute(&options, &registry, &mut out, &mut diag);
-    assert_eq!(
-        code,
-        0,
-        "diag: {}",
-        String::from_utf8_lossy(&diag)
-    );
+    assert_eq!(code, 0, "diag: {}", String::from_utf8_lossy(&diag));
     let text = String::from_utf8(out).expect("saída da CLI é UTF-8");
     assert!(text.starts_with("200\n"), "saída sem a cabeça: {text}");
     assert!(text.contains("Content-Type: text/plain"), "cabeça: {text}");

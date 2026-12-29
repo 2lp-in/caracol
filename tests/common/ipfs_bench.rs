@@ -169,8 +169,7 @@ async fn add_tree(ipfs: &Ipfs, tree: &std::path::Path) -> String {
 fn spawn_ipns_publisher(ipfs: Ipfs, root: IpfsPath) {
     tokio::spawn(async move {
         for _ in 0..240 {
-            let connected =
-                matches!(ipfs.connected().await, Ok(peers) if !peers.is_empty());
+            let connected = matches!(ipfs.connected().await, Ok(peers) if !peers.is_empty());
             if connected && ipfs.publish_ipns(&root).await.is_ok() {
                 return;
             }

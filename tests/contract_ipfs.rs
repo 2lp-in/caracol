@@ -100,7 +100,10 @@ fn superficie_fetch_diretorio_redirect_e_listagem() {
     let mut response = port.fetch(&request).expect("listagem");
     let body = response.body.collect().expect("corpo da listagem");
     let html = String::from_utf8(body).expect("listagem é UTF-8");
-    assert!(html.contains("<a href=\"docs/\""), "listagem sem docs: {html}");
+    assert!(
+        html.contains("<a href=\"docs/\""),
+        "listagem sem docs: {html}"
+    );
     assert!(
         html.contains("<a href=\"hello.txt\""),
         "listagem sem hello.txt: {html}"
@@ -118,11 +121,7 @@ fn superficie_fetch_ipns() {
 fn superficie_fetch_erros_nomeados() {
     let port = IpfsPort::new(fake_backend());
     assert_error_code(&port, "ipfs://nao-e-cid/x", "ERR_INVALID_CID");
-    assert_error_code(
-        &port,
-        &format!("ipfs://{ROOT}/falta.txt"),
-        "ERR_NOT_FOUND",
-    );
+    assert_error_code(&port, &format!("ipfs://{ROOT}/falta.txt"), "ERR_NOT_FOUND");
     let request = Request::new(&format!("ipfs://{ROOT}/hello.txt"))
         .expect("URL válida")
         .with_method(caracol::core::Method::Post);
