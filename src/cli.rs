@@ -41,7 +41,8 @@ códigos de saída: 0 sucesso · 2 ERR_USAGE · 3 ERR_INVALID_URL ·
 4 ERR_UNKNOWN_SCHEME · 5 ERR_NOT_IN_V1 · 6 ERR_NO_ADAPTER ·
 7 ERR_TOO_MANY_REDIRECTS · 8 ERR_UNSUPPORTED_METHOD ·
 9 ERR_PROTOCOL · 10 ERR_IO · 11 ERR_INPUT_REQUIRED ·
-12 ERR_INPUT_TOO_LONG · 13 ERR_CERT_CHANGED
+12 ERR_INPUT_TOO_LONG · 13 ERR_CERT_CHANGED ·
+14 ERR_INVALID_CID · 15 ERR_NOT_FOUND · 16 ERR_TIMEOUT
 ";
 
 /// Opções da invocação, já analisadas.
@@ -147,6 +148,9 @@ pub fn exit_code_for(error: &CaracolError) -> i32 {
         CaracolError::InputRequired { .. } => 11,
         CaracolError::InputTooLong { .. } => 12,
         CaracolError::CertChanged { .. } => 13,
+        CaracolError::InvalidCid { .. } => 14,
+        CaracolError::NotFound { .. } => 15,
+        CaracolError::Timeout { .. } => 16,
     }
 }
 

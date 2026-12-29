@@ -174,8 +174,16 @@ verdade acionável pra quem chamou.
   prazo em vez de vazar. Estouro → `ERR_TIMEOUT`. O valor é
   configuração do backend (`with_timeout`), não da CLI — a V1
   não ganha flag nova.
+- **Raiz de trabalho configurável**: sob a raiz temporária do
+  sistema por padrão; `with_temp_root` a desloca (a prova de
+  limpeza da bancada aponta a raiz pra um diretório próprio e
+  confere que nada resta dentro). O prazo segue a mesma forma
+  (`with_timeout`).
 - **Rede**: o nó parte com `with_default()` + TCP, escutando
-  em `127.0.0.1` (porta efêmera) — quem busca é quem disca.
+  em `127.0.0.1` (porta efêmera) — quem busca é quem disca. No
+  modo hermético, os pares configurados entram também como
+  bootstrap do nó (além de discados): é o que põe a ponte da
+  bancada na tabela de rotas da DHT local.
   - **Produção** (`EmbedBackend::default()`): depois de subir,
     `default_bootstrap()` junta o nó à DHT pública (a lista de
     bootstrap da própria base) e os provedores são descobertos
@@ -191,6 +199,34 @@ verdade acionável pra quem chamou.
   pro laudo. As equivalentes herméticas (descoberta via DHT
   local com nó-ponte e IPNS publicado/resolvido na DHT local)
   rodam na suíte normal, sem `ignore`.
+
+## Defeito da base contornado: resolução IPNS de nome-id
+
+Provado na bancada deste ticket (sonda com dois nós crus da
+base, sem o Caracol no meio): o `resolve_ipns` do `rust-ipfs`
+0.16.0 **não resolve nome-id pela DHT**. A consulta dele busca
+o registro certo — um `dht_get` manual pela mesma chave
+devolve o registro íntegro — mas o filtro interno descarta
+todos os registros: ele deriva o peer id pra verificação de
+`record.key[6..]`, que são os bytes do CID **em base36**
+(texto), não os bytes do multihash do nome; a derivação falha
+em silêncio e a resolução responde `No records found` com o
+registro na mão. O ramo local (o próprio nó publicou) e o ramo
+DNSLink não passam pelo filtro — só o caminho DHT de nome-id
+está quebrado, e nenhum teste da base o exercita.
+
+O contorno mora onde deve morar: dentro do `EmbedBackend`,
+sem tocar a porta. Pra nome que parseia como peer id, o
+adaptador faz a consulta ele mesmo — monta a chave DHT na
+forma publicada (`/ipns/` + CIDv1 `libp2p-key` do multihash,
+em base36), busca com `dht_get`, decodifica e **verifica**
+cada registro com o `rust-ipns` (assinatura e validade contra
+o peer id do nome), escolhe o melhor pela precedência do
+protocolo e segue cadeias nome → nome com teto de saltos.
+Nome de domínio segue pelo `resolve_ipns` (DNSLink). Se um dia
+a base corrigir o filtro, este caminho manual sai e a
+resolução volta a ser uma chamada só — o teste que o prova é
+o mesmo (`embed_ipns_resolve_e_busca`).
 
 ## O que foi recusado
 
@@ -226,8 +262,10 @@ verdade acionável pra quem chamou.
   backend resta vivo).
 - `tests/ipfs_live.rs` — as provas vivas (`#[ignore]`): DHT
   pública e IPNS/DNSLink ao vivo, com prazo curto.
-- `tests/cli_run.rs` ganha o caso do registro com o adaptador
-  IPFS hermético: saída, `-i` e código de saída pela CLI.
+- A prova de CLI (registro com o adaptador IPFS hermético:
+  saída, `-i` e código de saída) mora em `tests/ipfs_embed.rs`,
+  junto da bancada que ela precisa — `tests/cli_run.rs` segue
+  só com o fake, rápido e sem rede.
 - A bancada IPFS mora em `tests/common/ipfs_bench.rs`: nó
   provedor local (arquivo, árvore de diretório e registro IPNS
   publicados) e, pro caso da DHT, um nó-ponte.

@@ -109,6 +109,9 @@ Um código por classe de erro, estável:
 | 11 | `ERR_INPUT_REQUIRED` (status 10/11 do Gemini sem `--input`; a variante nasceu no ticket #5, a flag é do #6) |
 | 12 | `ERR_INPUT_TOO_LONG` (URL respondida além do teto de 1024 bytes do protocolo; ticket #6) |
 | 13 | `ERR_CERT_CHANGED` (certificado diverge da store TOFU; ticket #7) |
+| 14 | `ERR_INVALID_CID` (a raiz de um `ipfs://` não é um CID; ticket #9) |
+| 15 | `ERR_NOT_FOUND` (conteúdo, caminho ou nome sem destino; ticket #9) |
+| 16 | `ERR_TIMEOUT` (a operação estourou o prazo do backend; ticket #9) |
 
 ## Fora deste ticket
 

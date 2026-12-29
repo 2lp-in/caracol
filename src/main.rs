@@ -2,8 +2,9 @@
 //!
 //! Lê o argv, resolve o destino do corpo (stdout ou o arquivo de
 //! `-o`), monta o registro — com o adaptador Gemini do ticket #5,
-//! a store TOFU padrão e a flag `--accept-cert` das opções;
-//! `ipfs`/`ipns` seguem sem adaptador até o #9 — e devolve ao
+//! a store TOFU padrão e a flag `--accept-cert` das opções, e o
+//! adaptador IPFS do ticket #9 com o backend `embed` de
+//! produção pros esquemas `ipfs`/`ipns` — e devolve ao
 //! processo o código de saída da CLI. Nenhuma regra mora aqui; a
 //! lógica está em `caracol::cli`.
 
@@ -12,6 +13,7 @@ use std::io::{self, Write};
 
 use caracol::cli::{self, Parsed};
 use caracol::gemini::GeminiPort;
+use caracol::ipfs::{EmbedBackend, IpfsPort};
 use caracol::registry::Registry;
 
 fn main() {
@@ -38,6 +40,8 @@ fn run(args: &[String]) -> i32 {
                     options.accept_cert,
                 )),
             );
+            registry.register("ipfs", Box::new(IpfsPort::new(EmbedBackend::default())));
+            registry.register("ipns", Box::new(IpfsPort::new(EmbedBackend::default())));
             let stderr = io::stderr();
             let mut diag = stderr.lock();
             match &options.output {

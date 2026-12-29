@@ -40,6 +40,15 @@ pub enum CaracolError {
     InputTooLong { len: usize, max: usize },
     /// Cadeia de redirects além do teto da política.
     TooManyRedirects { max: usize },
+    /// A raiz de um `ipfs://` (ou o destino de um nome resolvido)
+    /// não é um CID válido (ticket #9): a validação é pura e
+    /// acontece antes de qualquer nó nascer.
+    InvalidCid { input: String },
+    /// Conteúdo, componente de caminho ou nome sem destino na
+    /// rede (ticket #9): `what` nomeia o que foi procurado.
+    NotFound { what: String },
+    /// A operação estourou o prazo do backend (ticket #9).
+    Timeout { what: String },
     /// Erro devolvido por um adaptador de protocolo.
     Protocol { message: String },
 }
@@ -57,6 +66,9 @@ impl CaracolError {
             CaracolError::InputRequired { .. } => "ERR_INPUT_REQUIRED",
             CaracolError::InputTooLong { .. } => "ERR_INPUT_TOO_LONG",
             CaracolError::TooManyRedirects { .. } => "ERR_TOO_MANY_REDIRECTS",
+            CaracolError::InvalidCid { .. } => "ERR_INVALID_CID",
+            CaracolError::NotFound { .. } => "ERR_NOT_FOUND",
+            CaracolError::Timeout { .. } => "ERR_TIMEOUT",
             CaracolError::Protocol { .. } => "ERR_PROTOCOL",
         }
     }
@@ -120,6 +132,15 @@ impl fmt::Display for CaracolError {
             }
             CaracolError::TooManyRedirects { max } => {
                 write!(f, "ERR_TOO_MANY_REDIRECTS: mais de {max} redirects")
+            }
+            CaracolError::InvalidCid { input } => {
+                write!(f, "ERR_INVALID_CID: CID inválido: {input}")
+            }
+            CaracolError::NotFound { what } => {
+                write!(f, "ERR_NOT_FOUND: conteúdo não encontrado: {what}")
+            }
+            CaracolError::Timeout { what } => {
+                write!(f, "ERR_TIMEOUT: prazo esgotado em {what}")
             }
             CaracolError::Protocol { message } => {
                 write!(f, "ERR_PROTOCOL: {message}")

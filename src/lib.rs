@@ -14,6 +14,7 @@ pub mod error;
 pub mod fake;
 pub mod gemini;
 pub mod input;
+pub mod ipfs;
 pub mod port;
 pub mod redirect;
 pub mod registry;

@@ -39,7 +39,7 @@ fn bench_base(tag: &str) -> PathBuf {
 }
 
 async fn start_node(repo: PathBuf) -> Ipfs {
-    IpfsBuilder::new()
+    let ipfs = IpfsBuilder::new()
         .with_default()
         .enable_tcp()
         .add_listening_addr(
@@ -50,7 +50,16 @@ async fn start_node(repo: PathBuf) -> Ipfs {
         .set_path(&repo)
         .start()
         .await
-        .expect("nó da bancada sobe")
+        .expect("nó da bancada sobe");
+    // Sem isto os nós ficam em modo cliente da DHT (o automático
+    // não promove quem só escuta em 127.0.0.1): não entram nas
+    // tabelas de rotas nem respondem a consultas — descoberta e
+    // IPNS não andam. É o mesmo gesto que o `Node` de testes da
+    // própria base faz ao nascer.
+    ipfs.dht_mode(rust_ipfs::DhtMode::Server)
+        .await
+        .expect("nó da bancada vira servidor da DHT");
+    ipfs
 }
 
 /// Espera o endereço TCP de escuta do nó e devolve
@@ -73,10 +82,11 @@ async fn wait_addr(ipfs: &Ipfs) -> (String, String) {
     panic!("nó da bancada sem endereço TCP a tempo");
 }
 
-/// Publica um arquivo ou árvore e devolve o CID raiz (sem o
-/// prefixo `/ipfs/`): o último `CompletedStatus` do fluxo é a
-/// raiz do que foi adicionado.
-async fn add_path(ipfs: &Ipfs, path: PathBuf) -> String {
+/// Adiciona um arquivo avulso e devolve `(CID, tamanho total)`:
+/// o último `CompletedStatus` do fluxo é a raiz do arquivo, e o
+/// tamanho total é o do bloco raiz (os arquivos da bancada têm
+/// um bloco só).
+async fn add_file(ipfs: &Ipfs, path: PathBuf) -> (cid::Cid, u64) {
     let mut stream = ipfs.add_unixfs(path);
     let mut root: Option<String> = None;
     while let Some(status) = stream.next().await {
@@ -91,11 +101,82 @@ async fn add_path(ipfs: &Ipfs, path: PathBuf) -> String {
         }
     }
     let root = root.expect("add da bancada completa");
-    root.trim_start_matches("/ipfs/")
+    let cid_text = root
+        .trim_start_matches("/ipfs/")
         .split('/')
         .next()
-        .expect("CID raiz do add")
-        .to_string()
+        .expect("CID raiz do add");
+    let cid: cid::Cid = cid_text.parse().expect("CID raiz parseia");
+    let block = ipfs
+        .repo()
+        .get_block_now(&cid)
+        .await
+        .expect("bloco raiz legível")
+        .expect("bloco raiz existe");
+    (cid, block.data().len() as u64)
+}
+
+/// Monta a árvore escrita por `write_tree` e devolve o CID do
+/// diretório raiz: o `add` do nó só aceita arquivo avulso, então
+/// os arquivos entram um a um e o diretório é ligado com o
+/// construtor de árvores da base (`rust-unixfs`), com os blocos
+/// inseridos no repo do nó.
+async fn add_tree(ipfs: &Ipfs, tree: &std::path::Path) -> String {
+    let (hello_cid, hello_size) = add_file(ipfs, tree.join("hello.txt")).await;
+    let (blob_cid, blob_size) = add_file(ipfs, tree.join("blob.bin")).await;
+    let (inner_cid, inner_size) = add_file(ipfs, tree.join("sub").join("inner.txt")).await;
+    // Sem `wrap_with_directory` o construtor aceita um elemento
+    // só na raiz; com ele, a raiz é um diretório novo contendo
+    // todas as entradas — a árvore da bancada.
+    let mut options = rust_unixfs::dir::builder::TreeOptions::default();
+    options.wrap_with_directory();
+    let mut builder = rust_unixfs::dir::builder::BufferingTreeBuilder::new(options);
+    builder
+        .put_link("hello.txt", hello_cid, hello_size)
+        .expect("link do hello");
+    builder
+        .put_link("blob.bin", blob_cid, blob_size)
+        .expect("link do blob");
+    builder
+        .put_link("sub/inner.txt", inner_cid, inner_size)
+        .expect("link do inner");
+    let mut blocks = Vec::new();
+    let mut root_cid: Option<cid::Cid> = None;
+    for node in builder.build() {
+        let node = node.expect("nó da árvore monta");
+        root_cid = Some(node.cid);
+        blocks.push(
+            rust_ipfs::block::Block::new(node.cid, node.block.into_vec())
+                .expect("bloco da árvore válido"),
+        );
+    }
+    ipfs.repo()
+        .put_blocks(blocks)
+        .await
+        .expect("blocos da árvore entram no repo");
+    root_cid.expect("árvore tem raiz").to_string()
+}
+
+/// Publica o registro IPNS em segundo plano. Publicar exige
+/// quorum na DHT (ao menos um par pra receber o registro), e o
+/// provedor nasce sozinho — então a primeira tentativa espera
+/// um par conectado. A espera importa: uma tentativa sem quorum
+/// grava o registro só no datastore local, e a base passa a
+/// responder "já publicado" nas seguintes sem nunca repetir o
+/// `dht_put` — o registro ficaria invisível pra rede. Com o
+/// primeiro `dht_put` feito com par presente, as republicações
+/// periódicas da base mantêm o registro vivo.
+fn spawn_ipns_publisher(ipfs: Ipfs, root: IpfsPath) {
+    tokio::spawn(async move {
+        for _ in 0..240 {
+            let connected =
+                matches!(ipfs.connected().await, Ok(peers) if !peers.is_empty());
+            if connected && ipfs.publish_ipns(&root).await.is_ok() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    });
 }
 
 /// Escreve a árvore conhecida da bancada e devolve o diretório:
@@ -111,6 +192,7 @@ fn write_tree(base: &std::path::Path) -> PathBuf {
 }
 
 /// O que o nó provedor publicou.
+#[allow(dead_code)]
 pub struct ProviderInfo {
     /// Multiaddr completo (`/ip4/127.0.0.1/tcp/<porta>/p2p/<id>`).
     pub addr: String,
@@ -135,16 +217,15 @@ pub fn start_provider() -> ProviderInfo {
             let ipfs = start_node(base.join("repo")).await;
             let (addr, peer_id) = wait_addr(&ipfs).await;
             let tree = write_tree(&base);
-            let dir_cid = add_path(&ipfs, tree).await;
+            let dir_cid = add_tree(&ipfs, &tree).await;
             let solo = base.join("solo.txt");
             std::fs::write(&solo, SOLO).expect("solo da bancada");
-            let file_cid = add_path(&ipfs, solo).await;
+            let (file_cid, _) = add_file(&ipfs, solo).await;
+            let file_cid = file_cid.to_string();
             let root: IpfsPath = format!("/ipfs/{dir_cid}")
                 .parse()
                 .expect("caminho da árvore");
-            ipfs.publish_ipns(&root)
-                .await
-                .expect("IPNS da bancada publica");
+            spawn_ipns_publisher(ipfs.clone(), root);
             let info = ProviderInfo {
                 addr,
                 ipns_name: peer_id.clone(),
@@ -164,6 +245,7 @@ pub fn start_provider() -> ProviderInfo {
 /// um provedor que só conhece a ponte. O cliente (o backend sob
 /// teste) recebe **só** o endereço da ponte: achar o conteúdo é
 /// trabalho da DHT.
+#[allow(dead_code)]
 pub struct NetInfo {
     /// Multiaddr do nó-ponte — o único endereço dado ao cliente.
     pub bridge_addr: String,
@@ -194,23 +276,22 @@ pub fn start_net() -> NetInfo {
                 .expect("provedor conecta na ponte");
 
             let tree = write_tree(&base);
-            let dir_cid = add_path(&ipfs, tree).await;
+            let dir_cid = add_tree(&ipfs, &tree).await;
             let solo = base.join("solo.txt");
             std::fs::write(&solo, SOLO).expect("solo da bancada");
-            let file_cid = add_path(&ipfs, solo).await;
+            let (file_cid, _) = add_file(&ipfs, solo).await;
+            let file_cid = file_cid.to_string();
             for cid_text in [&dir_cid, &file_cid] {
                 let path: IpfsPath = format!("/ipfs/{cid_text}")
                     .parse()
                     .expect("caminho da bancada");
-                let cid = *path.cid().expect("CID do caminho");
+                let cid = *path.root().cid().expect("CID do caminho");
                 ipfs.provide(cid).await.expect("anúncio na DHT local");
             }
             let root: IpfsPath = format!("/ipfs/{dir_cid}")
                 .parse()
                 .expect("caminho da árvore");
-            ipfs.publish_ipns(&root)
-                .await
-                .expect("IPNS da bancada publica");
+            spawn_ipns_publisher(ipfs.clone(), root);
 
             let info = NetInfo {
                 bridge_addr,

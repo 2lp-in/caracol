@@ -1,8 +1,10 @@
 //! O binário `caracol` de ponta a ponta: o adaptador Gemini
 //! chegou no ticket #5 (a prova dele contra a bancada está em
-//! `tests/gemini_adapter.rs`); `ipfs`/`ipns` seguem sem adaptador
-//! até o #9. Aqui a prova é das saídas antecipadas, dos erros
-//! nomeados em stderr e dos códigos de saída por classe.
+//! `tests/gemini_adapter.rs`) e o IPFS no ticket #9, com o
+//! backend `embed` (a prova dele contra a bancada está em
+//! `tests/ipfs_embed.rs`). Aqui a prova é das saídas
+//! antecipadas, dos erros nomeados em stderr e dos códigos de
+//! saída por classe.
 
 use std::process::Command;
 
@@ -53,11 +55,14 @@ fn sem_argumentos_e_erro_de_uso() {
 }
 
 #[test]
-fn ipfs_da_v1_sem_adaptador_ainda() {
+fn ipfs_com_cid_invalido_no_binario() {
+    // Desde o #9 o binário tem adaptador IPFS: a raiz que não é
+    // CID é recusada na validação pura, antes de qualquer nó —
+    // a prova é hermética por desenho.
     let (code, stdout, stderr) = roda_binario(&["ipfs://bafyexemplo/"]);
-    assert_eq!(code, 6);
+    assert_eq!(code, 14);
     assert_eq!(stdout, "");
-    assert!(stderr.contains("ERR_NO_ADAPTER"), "stderr: {stderr}");
+    assert!(stderr.contains("ERR_INVALID_CID"), "stderr: {stderr}");
 }
 
 #[test]
@@ -89,7 +94,7 @@ fn output_cria_o_arquivo_mesmo_em_erro_de_despacho() {
     let caminho = std::env::temp_dir().join(format!("caracol-cli-output-{}", std::process::id()));
     let caminho_str = caminho.to_string_lossy().into_owned();
     let (code, _, _) = roda_binario(&["-o", caminho_str.as_str(), "ipfs://bafyexemplo/"]);
-    assert_eq!(code, 6);
+    assert_eq!(code, 14);
     let conteudo = std::fs::read(&caminho).expect("arquivo de -o deve existir");
     assert!(conteudo.is_empty());
     std::fs::remove_file(&caminho).ok();

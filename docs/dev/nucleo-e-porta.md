@@ -43,6 +43,9 @@ contrato.
 | `ERR_NO_ADAPTER` | esquema da V1 sem adaptador registrado |
 | `ERR_INVALID_URL` | URL sem `esquema://` ou esquema inválido |
 | `ERR_TOO_MANY_REDIRECTS` | cadeia de redirects além do teto |
+| `ERR_INVALID_CID` | a raiz de um `ipfs://` não é um CID (ticket #9) |
+| `ERR_NOT_FOUND` | conteúdo, caminho ou nome sem destino na rede (ticket #9) |
+| `ERR_TIMEOUT` | a operação estourou o prazo do backend (ticket #9) |
 | `ERR_PROTOCOL` | erro devolvido por um adaptador (com mensagem dele) |
 
 ## Porta de protocolo (`caracol::port`)

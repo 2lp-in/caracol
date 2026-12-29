@@ -10,7 +10,7 @@ use caracol::contract::{
 };
 use caracol::core::Request;
 use caracol::fake::FakeIpfsBackend;
-use caracol::ipfs::{DirEntry, IpfsPort};
+use caracol::ipfs::{DirEntry, IpfsBackend, IpfsPort};
 use caracol::port::ProtocolPort;
 use caracol::registry::Registry;
 
