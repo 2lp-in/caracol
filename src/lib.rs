@@ -17,6 +17,7 @@ pub mod input;
 pub mod port;
 pub mod redirect;
 pub mod registry;
+pub mod tofu;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

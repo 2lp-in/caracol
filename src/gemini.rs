@@ -10,7 +10,8 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -24,6 +25,7 @@ use rustls::{
 use crate::core::{BodyStream, Method, Request, Response, Url};
 use crate::error::CaracolError;
 use crate::port::ProtocolPort;
+use crate::tofu::{Decision, Store, decide, default_store_path, fingerprint_hex, store_key};
 
 /// Porta padrão do Gemini.
 pub const DEFAULT_PORT: u16 = 1965;
@@ -44,7 +46,8 @@ type TlsStream = StreamOwned<ClientConnection, TcpStream>;
 /// O adaptador `gemini` da porta de protocolo.
 #[derive(Debug)]
 pub struct GeminiPort {
-    config: Arc<ClientConfig>,
+    store_path: PathBuf,
+    accept_cert: bool,
 }
 
 impl Default for GeminiPort {
@@ -54,9 +57,19 @@ impl Default for GeminiPort {
 }
 
 impl GeminiPort {
+    /// O adaptador com a store TOFU padrão (XDG) e sem aceite
+    /// pontual de certificado trocado.
     pub fn new() -> GeminiPort {
+        GeminiPort::with_tofu_store(default_store_path(), false)
+    }
+
+    /// O adaptador com a store TOFU no caminho dado e o aceite
+    /// pontual ligado ou não (`--accept-cert` da CLI; os testes
+    /// apontam a store pra um diretório temporário).
+    pub fn with_tofu_store(store_path: PathBuf, accept_cert: bool) -> GeminiPort {
         GeminiPort {
-            config: client_config(),
+            store_path,
+            accept_cert,
         }
     }
 
@@ -81,18 +94,84 @@ impl GeminiPort {
                 Err(error) => failure = error.to_string(),
             }
         }
-        let tcp = tcp.ok_or_else(|| CaracolError::Protocol {
+        let mut tcp = tcp.ok_or_else(|| CaracolError::Protocol {
             message: format!("falha ao conectar em {host}:{port}: {failure}"),
         })?;
         let _ = tcp.set_read_timeout(Some(TIMEOUT));
         let _ = tcp.set_write_timeout(Some(TIMEOUT));
-        let conn =
-            ClientConnection::new(Arc::clone(&self.config), server_name).map_err(|error| {
-                CaracolError::Protocol {
-                    message: format!("falha ao abrir a sessão TLS: {error}"),
-                }
+        let key = store_key(host, port);
+        let slot = Arc::new(Mutex::new(TofuSlot::Pending));
+        let config = client_config(
+            key.clone(),
+            Arc::clone(&slot),
+            self.store_path.clone(),
+            self.accept_cert,
+        );
+        let mut conn =
+            ClientConnection::new(config, server_name).map_err(|error| CaracolError::Protocol {
+                message: format!("falha ao abrir a sessão TLS: {error}"),
             })?;
+        // Handshake ansioso: ele se completa (ou quebra) aqui,
+        // antes de qualquer byte do pedido — é o que permite
+        // pinar só depois de um handshake bom e traduzir a
+        // recusa da TOFU no erro nomeado.
+        if let Err(error) = conn.complete_io(&mut tcp) {
+            if let Some(slot_error) = slot_error(&slot, &key) {
+                return Err(slot_error);
+            }
+            return Err(CaracolError::Protocol {
+                message: format!("falha no handshake TLS com {host}: {error}"),
+            });
+        }
+        self.persist_decision(&key, &slot)?;
         Ok(StreamOwned::new(conn, tcp))
+    }
+
+    /// Depois de um handshake bom, persiste o que o slot
+    /// registrou: primeira visita pina, aceite pontual atualiza.
+    /// Digital que casou (ou slot vazio) não toca na store.
+    fn persist_decision(&self, key: &str, slot: &Arc<Mutex<TofuSlot>>) -> Result<(), CaracolError> {
+        if let Some(slot_error) = slot_error(slot, key) {
+            return Err(slot_error);
+        }
+        let fingerprint = match &*slot.lock().expect("slot TOFU") {
+            TofuSlot::First(fingerprint) | TofuSlot::Accepted(fingerprint) => fingerprint.clone(),
+            _ => return Ok(()),
+        };
+        let mut store = Store::load(self.store_path.clone())?;
+        store.insert(key, &fingerprint);
+        store.save()
+    }
+}
+
+/// O que o verificador TOFU registrou durante o handshake,
+/// pro `connect` desfechar depois que ele se completa (ou
+/// quebra): pinar é depois do handshake bom, nunca durante.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TofuSlot {
+    Pending,
+    Known,
+    First(String),
+    Accepted(String),
+    Changed { stored: String, presented: String },
+    Failed(String),
+}
+
+/// O erro que um slot de desfecho ruim representa, se for um:
+/// divergência vira `ERR_CERT_CHANGED`; falha de leitura da
+/// store vira `ERR_PROTOCOL` com a causa. Slots de sucesso não
+/// são erro.
+fn slot_error(slot: &Arc<Mutex<TofuSlot>>, key: &str) -> Option<CaracolError> {
+    match &*slot.lock().expect("slot TOFU") {
+        TofuSlot::Changed { stored, presented } => Some(CaracolError::CertChanged {
+            host: key.to_string(),
+            stored: stored.clone(),
+            presented: presented.clone(),
+        }),
+        TofuSlot::Failed(message) => Some(CaracolError::Protocol {
+            message: message.clone(),
+        }),
+        _ => None,
     }
 }
 
@@ -184,18 +263,28 @@ fn respond(
     }
 }
 
-/// A configuração TLS do adaptador.
+/// A configuração TLS do adaptador, por conexão: a chave da
+/// store e o slot são desta conexão.
 ///
-/// **Pré-TOFU (fronteira do ticket #7):** nenhum certificado é
-/// conferido contra CA — verificação por CA está fora da spec §6
-/// e o caso comum do Gemini é o autoassinado. O verificador abaixo
-/// aceita o certificado apresentado; o #7 troca este ponto, e só
-/// este ponto, pela pinagem de impressão digital com store XDG e
-/// `ERR_CERT_CHANGED`.
-fn client_config() -> Arc<ClientConfig> {
+/// A confiança é a **TOFU** (spec §6, ADR-0004): nenhum
+/// certificado é conferido contra CA — verificação por CA está
+/// fora da spec e o caso comum do Gemini é o autoassinado. O
+/// verificador consulta a store XDG pela digital apresentada e
+/// registra o desfecho no slot; quem pina é o `connect`, depois
+/// do handshake bom.
+fn client_config(
+    key: String,
+    slot: Arc<Mutex<TofuSlot>>,
+    store_path: PathBuf,
+    accept_cert: bool,
+) -> Arc<ClientConfig> {
     let provider = Arc::new(aws_lc_rs::default_provider());
-    let verifier = Arc::new(AcceptAnyCert {
+    let verifier = Arc::new(TofuVerifier {
         provider: Arc::clone(&provider),
+        key,
+        store_path,
+        accept_cert,
+        slot,
     });
     let config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
@@ -206,26 +295,62 @@ fn client_config() -> Arc<ClientConfig> {
     Arc::new(config)
 }
 
-/// Verificador que aceita qualquer certificado (pré-TOFU — ver
-/// `client_config`). As assinaturas do handshake continuam
+/// O verificador TOFU: calcula a digital do certificado
+/// apresentado, lê a store e decide (a decisão pura é
+/// `tofu::decide`). As assinaturas do handshake continuam
 /// verificadas de verdade contra a chave do certificado
-/// apresentado; o que ainda não existe é a decisão de confiança
-/// sobre *qual* certificado esperar de cada host (isso é o #7).
+/// apresentado; a TOFU decide *qual* certificado esperar de
+/// cada host.
 #[derive(Debug)]
-struct AcceptAnyCert {
+struct TofuVerifier {
     provider: Arc<CryptoProvider>,
+    key: String,
+    store_path: PathBuf,
+    accept_cert: bool,
+    slot: Arc<Mutex<TofuSlot>>,
 }
 
-impl ServerCertVerifier for AcceptAnyCert {
+impl ServerCertVerifier for TofuVerifier {
     fn verify_server_cert(
         &self,
-        _end_entity: &CertificateDer<'_>,
+        end_entity: &CertificateDer<'_>,
         _intermediates: &[CertificateDer<'_>],
         _server_name: &ServerName<'_>,
         _ocsp_response: &[u8],
         _now: UnixTime,
     ) -> Result<ServerCertVerified, RustlsError> {
-        Ok(ServerCertVerified::assertion())
+        let presented = fingerprint_hex(end_entity.as_ref());
+        let store = match Store::load(self.store_path.clone()) {
+            Ok(store) => store,
+            Err(error) => {
+                *self.slot.lock().expect("slot TOFU") = TofuSlot::Failed(error.to_string());
+                return Err(RustlsError::General("store TOFU ilegível".to_string()));
+            }
+        };
+        match decide(store.get(&self.key), &presented, self.accept_cert) {
+            Decision::Pin => {
+                *self.slot.lock().expect("slot TOFU") = TofuSlot::First(presented);
+                Ok(ServerCertVerified::assertion())
+            }
+            Decision::Match => {
+                *self.slot.lock().expect("slot TOFU") = TofuSlot::Known;
+                Ok(ServerCertVerified::assertion())
+            }
+            Decision::Update => {
+                *self.slot.lock().expect("slot TOFU") = TofuSlot::Accepted(presented);
+                Ok(ServerCertVerified::assertion())
+            }
+            Decision::Reject => {
+                let stored = store
+                    .get(&self.key)
+                    .expect("divergência pressupõe entrada na store")
+                    .to_string();
+                *self.slot.lock().expect("slot TOFU") = TofuSlot::Changed { stored, presented };
+                Err(RustlsError::General(
+                    "certificado diverge da store TOFU".to_string(),
+                ))
+            }
+        }
     }
 
     fn verify_tls12_signature(

@@ -11,11 +11,24 @@ use caracol::gemini::GeminiPort;
 use caracol::redirect::RedirectPolicy;
 use common::BenchServer;
 
+/// Porta Gemini com a store TOFU isolada num diretório
+/// temporário único por chamada: a store real de quem roda a
+/// suíte nunca é tocada, e porta efêmera reusada entre
+/// servidores de bancada não herda pin de outro teste (ticket
+/// #7: com a TOFU, `GeminiPort::new()` pinaria na store XDG
+/// compartilhada e a suíte ficaria corrida).
+fn porta_isolada() -> GeminiPort {
+    static CONTADOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let unico = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("caracol-bancada-{}-{unico}", std::process::id()));
+    GeminiPort::with_tofu_store(dir.join("known_hosts"), false)
+}
+
 #[test]
 fn contrato_corpo_integro_e_na_ordem() {
     let server = BenchServer::start();
     server.route("/pagina", "20 text/gemini", b"# Ola\nmundo gemini");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_body_intact(&port, &server.url("/pagina"), b"# Ola\nmundo gemini");
 }
 
@@ -23,7 +36,7 @@ fn contrato_corpo_integro_e_na_ordem() {
 fn contrato_corpo_em_pedacos_chega_integro() {
     let server = BenchServer::start();
     server.route_in_pieces("/lento", "20 text/plain", b"0123456789abcdef", 8);
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_body_intact(&port, &server.url("/lento"), b"0123456789abcdef");
 }
 
@@ -31,7 +44,7 @@ fn contrato_corpo_em_pedacos_chega_integro() {
 fn contrato_status_e_headers_como_vieram() {
     let server = BenchServer::start();
     server.route("/pagina", "20 text/gemini; charset=utf-8", b"# Ola");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_status_and_header(
         &port,
         &server.url("/pagina"),
@@ -46,7 +59,7 @@ fn contrato_porta_nao_segue_redirect_sozinha() {
     let server = BenchServer::start();
     let destino = server.url("/nova");
     server.route("/velha", &format!("30 {destino}"), b"");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_port_does_not_follow_redirects(&port, &server.url("/velha"), &destino);
 }
 
@@ -54,7 +67,7 @@ fn contrato_porta_nao_segue_redirect_sozinha() {
 fn contrato_erro_do_adaptador_propaga_com_codigo() {
     let server = BenchServer::start();
     server.route("/sumiu", "51 nao encontrado", b"");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_error_code(&port, &server.url("/sumiu"), "ERR_PROTOCOL");
 }
 
@@ -62,7 +75,7 @@ fn contrato_erro_do_adaptador_propaga_com_codigo() {
 fn contrato_status_10_pede_input() {
     let server = BenchServer::start();
     server.route("/pergunta", "10 Como voce se chama?", b"");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_input_required(&port, &server.url("/pergunta"), false);
 }
 
@@ -70,7 +83,7 @@ fn contrato_status_10_pede_input() {
 fn contrato_status_11_pede_input_sensivel() {
     let server = BenchServer::start();
     server.route("/segredo", "11 Senha:", b"");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_input_required(&port, &server.url("/segredo"), true);
 }
 
@@ -81,7 +94,7 @@ fn contrato_detecta_sensibilidade_divergente() {
     // a asserção de contrato tem que pegar a divergência.
     let server = BenchServer::start();
     server.route("/pergunta", "10 Como voce se chama?", b"");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     contract::assert_input_required(&port, &server.url("/pergunta"), true);
 }
 
@@ -91,7 +104,7 @@ fn politica_do_nucleo_segue_cadeia_dentro_do_teto() {
     server.route("/a", &format!("30 {}", server.url("/b")), b"");
     server.route("/b", &format!("31 {}", server.url("/fim")), b"");
     server.route("/fim", "20 text/gemini", b"chegou");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     let request = Request::new(&server.url("/a")).unwrap();
     let mut response = RedirectPolicy::default().follow(&port, &request).unwrap();
     assert_eq!(response.status, 20);
@@ -103,7 +116,7 @@ fn politica_do_nucleo_estoura_teto_em_laco() {
     let server = BenchServer::start();
     let alvo = server.url("/laco");
     server.route("/laco", &format!("30 {alvo}"), b"");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     let request = Request::new(&alvo).unwrap();
     let policy = RedirectPolicy { max_redirects: 2 };
     let erro = policy.follow(&port, &request).unwrap_err();

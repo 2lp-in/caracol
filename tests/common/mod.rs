@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Duration;
 
@@ -37,6 +37,8 @@ pub struct BenchServer {
     port: u16,
     routes: Arc<Mutex<HashMap<String, Route>>>,
     requests: Arc<Mutex<Vec<String>>>,
+    config: Arc<RwLock<Arc<ServerConfig>>>,
+    cert_der: Arc<Mutex<Vec<u8>>>,
 }
 
 impl BenchServer {
@@ -45,22 +47,52 @@ impl BenchServer {
         let port = listener.local_addr().expect("endereço da bancada").port();
         let routes: Arc<Mutex<HashMap<String, Route>>> = Arc::new(Mutex::new(HashMap::new()));
         let requests: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let config = bench_server_config();
+        let (config, der) = build_server_config();
+        let config = Arc::new(RwLock::new(config));
+        let cert_der = Arc::new(Mutex::new(der));
         let server = BenchServer {
             port,
             routes: Arc::clone(&routes),
             requests: Arc::clone(&requests),
+            config: Arc::clone(&config),
+            cert_der: Arc::clone(&cert_der),
         };
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
                 let routes = Arc::clone(&routes);
                 let requests = Arc::clone(&requests);
-                let config = Arc::clone(&config);
+                // A configuração corrente: rotação de certificado
+                // troca o que as PRÓXIMAS conexões recebem, no
+                // mesmo host:porta.
+                let config = config.read().expect("configuração da bancada").clone();
                 thread::spawn(move || handle(stream, config, routes, requests));
             }
         });
         server
+    }
+
+    /// A porta efêmera do servidor.
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Os bytes DER do certificado corrente do servidor.
+    pub fn certificate_der(&self) -> Vec<u8> {
+        self.cert_der
+            .lock()
+            .expect("certificado da bancada")
+            .clone()
+    }
+
+    /// Troca o certificado do servidor (mesmo host:porta) por um
+    /// novo, gerado na hora, e devolve os bytes DER dele. As
+    /// conexões seguintes apresentam o certificado novo.
+    pub fn rotate_certificate(&self) -> Vec<u8> {
+        let (config, der) = build_server_config();
+        *self.config.write().expect("configuração da bancada") = config;
+        *self.cert_der.lock().expect("certificado da bancada") = der.clone();
+        der
     }
 
     /// Responde `status_line` e o corpo de uma vez.
@@ -129,11 +161,27 @@ impl BenchServer {
     }
 }
 
-fn bench_server_config() -> Arc<ServerConfig> {
+/// A bancada sobe, tem porta e certificado, e a rotação troca
+/// o certificado apresentado mantendo o host:porta. (Teste da
+/// própria bancada: mora aqui porque é incluída como módulo
+/// pelos binários de teste que a usam.)
+#[test]
+fn bench_server_config() {
+    let server = BenchServer::start();
+    assert!(server.port() > 0);
+    let original = server.certificate_der();
+    assert!(!original.is_empty());
+    let rotated = server.rotate_certificate();
+    assert_ne!(rotated, original);
+    assert_eq!(server.certificate_der(), rotated);
+}
+
+fn build_server_config() -> (Arc<ServerConfig>, Vec<u8>) {
     let certified =
         rcgen::generate_simple_self_signed(vec!["localhost".to_string(), "127.0.0.1".to_string()])
             .expect("certificado autoassinado da bancada");
     let cert: CertificateDer<'static> = certified.cert.der().clone();
+    let der = cert.as_ref().to_vec();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
         certified.signing_key.serialize_der(),
     ));
@@ -144,7 +192,7 @@ fn bench_server_config() -> Arc<ServerConfig> {
         .with_no_client_auth()
         .with_single_cert(vec![cert], key)
         .expect("configuração TLS da bancada");
-    Arc::new(config)
+    (Arc::new(config), der)
 }
 
 fn handle(
@@ -153,9 +201,12 @@ fn handle(
     routes: Arc<Mutex<HashMap<String, Route>>>,
     requests: Arc<Mutex<Vec<String>>>,
 ) {
-    // Leitura com timeout curto: quem nunca escreve o pedido
-    // (cliente quebrado) não segura a bancada — nem a suíte.
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+    // Leitura com timeout folgado: quem nunca escreve o pedido
+    // (cliente quebrado) não segura a bancada — nem a suíte —,
+    // mas o handshake sob carga (esteira, mutação) tem tempo de
+    // se completar; com 1 s a bancada derrubava handshakes
+    // legítimos e a prova ficava corrida.
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let raw = stream.try_clone().ok();
     let Ok(conn) = ServerConnection::new(config) else {

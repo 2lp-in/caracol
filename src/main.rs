@@ -1,7 +1,8 @@
 //! Binário `caracol`: o adaptador fino de I/O sobre `caracol::cli`.
 //!
 //! Lê o argv, resolve o destino do corpo (stdout ou o arquivo de
-//! `-o`), monta o registro — com o adaptador Gemini do ticket #5;
+//! `-o`), monta o registro — com o adaptador Gemini do ticket #5,
+//! a store TOFU padrão e a flag `--accept-cert` das opções;
 //! `ipfs`/`ipns` seguem sem adaptador até o #9 — e devolve ao
 //! processo o código de saída da CLI. Nenhuma regra mora aqui; a
 //! lógica está em `caracol::cli`.
@@ -30,7 +31,13 @@ fn run(args: &[String]) -> i32 {
         }
         Ok(Parsed::Run(options)) => {
             let mut registry = Registry::new();
-            registry.register("gemini", Box::new(GeminiPort::new()));
+            registry.register(
+                "gemini",
+                Box::new(GeminiPort::with_tofu_store(
+                    caracol::tofu::default_store_path(),
+                    options.accept_cert,
+                )),
+            );
             let stderr = io::stderr();
             let mut diag = stderr.lock();
             match &options.output {

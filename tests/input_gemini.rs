@@ -21,7 +21,7 @@ const SEGREDO_CODIFICADO: &str = "senha%20super%20secreta%21";
 
 fn registry_gemini() -> Registry {
     let mut registry = Registry::new();
-    registry.register("gemini", Box::new(GeminiPort::new()));
+    registry.register("gemini", Box::new(porta_isolada()));
     registry
 }
 
@@ -33,12 +33,25 @@ fn options(args: &[&str]) -> Options {
     }
 }
 
+/// Porta Gemini com a store TOFU isolada num diretório
+/// temporário único por chamada: a store real de quem roda a
+/// suíte nunca é tocada, e porta efêmera reusada entre
+/// servidores de bancada não herda pin de outro teste (ticket
+/// #7: com a TOFU, `GeminiPort::new()` pinaria na store XDG
+/// compartilhada e a suíte ficaria corrida).
+fn porta_isolada() -> GeminiPort {
+    static CONTADOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let unico = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("caracol-bancada-{}-{unico}", std::process::id()));
+    GeminiPort::with_tofu_store(dir.join("known_hosts"), false)
+}
+
 #[test]
 fn status_10_respondido_ponta_a_ponta() {
     let server = BenchServer::start();
     server.route("/pergunta", "10 Como voce se chama?", b"");
     server.route("/pergunta?maria%20silva", "20 text/gemini", b"ola, maria");
-    let port = GeminiPort::new();
+    let port = porta_isolada();
     let policy = InputPolicy {
         input: Some("maria silva".to_string()),
         redirects: RedirectPolicy::default(),
@@ -136,7 +149,10 @@ fn binario_responde_11_sem_vazar_o_segredo() {
         "20 text/gemini",
         b"dentro",
     );
+    let xdg =
+        std::env::temp_dir().join(format!("caracol-bancada-xdg-input-{}", std::process::id()));
     let output = Command::new(env!("CARGO_BIN_EXE_caracol"))
+        .env("XDG_DATA_HOME", &xdg)
         .args([
             server.url("/segredo"),
             "--input".to_string(),
