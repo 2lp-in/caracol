@@ -186,7 +186,10 @@ fn contrato_backend_respeita_o_fatiamento() {
     }
 
     // fake_backend programa with_chunk_size(3): 19 bytes em 3+3+3+3+3+3+1.
-    assert_eq!(tamanhos_dos_pedacos(&fake_backend()), vec![3, 3, 3, 3, 3, 3, 1]);
+    assert_eq!(
+        tamanhos_dos_pedacos(&fake_backend()),
+        vec![3, 3, 3, 3, 3, 3, 1]
+    );
 
     let mut sem_fatia = FakeIpfsBackend::new();
     sem_fatia.add_file(ROOT, &["hello.txt"], b"conteudo conhecido\n");
