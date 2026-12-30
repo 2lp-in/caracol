@@ -99,6 +99,22 @@ fn decode_segment_casos() {
 }
 
 #[test]
+fn decode_segment_hex_com_letras_minusculas_e_maiusculas() {
+    // Dígitos hexadecimais em letra (a–f e A–F) têm que valer pelo
+    // valor, não só dígitos 0–9: sem estes casos, apagar um braço de
+    // letra do `hex` ou trocar a aritmética dele não quebrava nada.
+    assert_eq!(decode_segment("%2f"), "/");
+    assert_eq!(decode_segment("%2F"), "/");
+    assert_eq!(decode_segment("%3a"), ":");
+    assert_eq!(decode_segment("%3A"), ":");
+    assert_eq!(decode_segment("%4b"), "K");
+    assert_eq!(decode_segment("%4B"), "K");
+    assert_eq!(decode_segment("%c3%a9"), "é");
+    assert_eq!(decode_segment("%C3%A9"), "é");
+    assert_eq!(decode_segment("a%2fb%3Ac"), "a/b:c");
+}
+
+#[test]
 fn classificacao_de_nome_ipns() {
     assert!(is_ipns_id(CID_FILE));
     assert!(is_ipns_id(CID_V0));
