@@ -136,6 +136,35 @@ fn mime_por_extensao() {
 }
 
 #[test]
+fn mime_tabela_inteira_do_desenho() {
+    // Cada braço da tabela tem uma prova própria: apagar um braço
+    // qualquer tem que mudar o resultado de algum caso aqui.
+    let casos = [
+        ("pagina.htm", "text/html"),
+        ("notas.md", "text/markdown"),
+        ("estilo.css", "text/css"),
+        ("script.js", "text/javascript"),
+        ("dados.xml", "application/xml"),
+        ("foto.png", "image/png"),
+        ("foto.jpeg", "image/jpeg"),
+        ("anim.gif", "image/gif"),
+        ("vetor.svg", "image/svg+xml"),
+        ("foto.webp", "image/webp"),
+        ("icone.ico", "image/x-icon"),
+        ("doc.pdf", "application/pdf"),
+        ("musica.mp3", "audio/mpeg"),
+        ("som.ogg", "audio/ogg"),
+        ("som.wav", "audio/wav"),
+        ("video.mp4", "video/mp4"),
+        ("video.webm", "video/webm"),
+        ("pacote.zip", "application/zip"),
+    ];
+    for (nome, esperado) in casos {
+        assert_eq!(mime_for_name(nome), esperado, "nome: {nome}");
+    }
+}
+
+#[test]
 fn listagem_renderiza_ordenada_e_escapada() {
     let entries = vec![
         DirEntry {
@@ -156,12 +185,19 @@ fn listagem_renderiza_ordenada_e_escapada() {
             is_dir: false,
             size: None,
         },
+        DirEntry {
+            name: "a&b\"c'd.txt".to_string(),
+            cid: "CID5".to_string(),
+            is_dir: false,
+            size: None,
+        },
     ];
     let html = render_listing("ipfs://CID/", &entries);
     let expected = "<!doctype html>\n\
         <html><head><meta charset=\"utf-8\"><title>Index of ipfs://CID/</title></head>\n\
         <body><h1>Index of ipfs://CID/</h1>\n\
         <ul>\n\
+        <li><a href=\"a%26b%22c%27d.txt\" title=\"CID5\">a&amp;b&quot;c&#39;d.txt</a></li>\n\
         <li><a href=\"a%3Cb%3E.txt\" title=\"CID4\">a&lt;b&gt;.txt</a></li>\n\
         <li><a href=\"hello.txt\" title=\"CID3\">hello.txt</a> (5 bytes)</li>\n\
         <li><a href=\"sub/\" title=\"CID2\">sub/</a></li>\n\
