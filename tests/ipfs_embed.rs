@@ -175,6 +175,29 @@ fn embed_timeout_sem_pares() {
 }
 
 #[test]
+fn embed_resolve_timeout_curto_sem_pares() {
+    // Prazo curto de propósito, menor que a folga de 10s da espera
+    // em `resolve_name`: a folga é uma soma sobre o prazo. Sem
+    // pares, a consulta à DHT volta vazia e o nome não publicado
+    // dá ERR_NOT_FOUND — pelo caminho normal, sem a espera virar
+    // o desfecho. (Prova da mutação complementar do #9: com a
+    // folga trocada por subtração, a bancada de 60s não via
+    // diferença — a espera mutante ainda era maior que o trabalho;
+    // com prazo de 3s, a subtração nem sequer se sustenta.)
+    let backend = EmbedBackend::hermetic(Vec::new(), Duration::from_secs(3));
+    let start = Instant::now();
+    let error = backend
+        .resolve_name("QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG")
+        .expect_err("sem pares, o nome não publicado não resolve");
+    assert_eq!(error.code(), "ERR_NOT_FOUND");
+    assert!(
+        start.elapsed() < Duration::from_secs(30),
+        "o prazo do backend segura a resolução: {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
 fn embed_limpa_o_repo_temporario() {
     let info = ipfs_bench::start_provider();
     let root =
