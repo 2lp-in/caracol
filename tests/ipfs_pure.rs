@@ -3,10 +3,13 @@
 //! os erros novos — sem nenhum I/O. O desenho é
 //! `docs/dev/ipfs.md`; a norma, a spec §7 e o ADR-0003/0005.
 
+use std::time::Duration;
+
 use caracol::cli::exit_code_for;
 use caracol::error::CaracolError;
 use caracol::ipfs::{
-    DirEntry, IpfsTarget, decode_segment, is_ipns_id, mime_for_name, parse_target, render_listing,
+    DEFAULT_TIMEOUT, DirEntry, EmbedBackend, IpfsTarget, decode_segment, is_ipns_id, mime_for_name,
+    parse_target, render_listing,
 };
 
 /// CIDv1 do arquivo conhecido do spike do #8.
@@ -228,4 +231,20 @@ fn erros_novos_codigos_e_saidas() {
     assert_eq!(timeout.code(), "ERR_TIMEOUT");
     assert_eq!(exit_code_for(&timeout), 16);
     assert!(timeout.to_string().starts_with("ERR_TIMEOUT: "));
+}
+
+/// O prazo do backend embed é observável: nasce o padrão do desenho
+/// e `with_timeout` troca o valor que `timeout()` devolve. (Prova da
+/// mutação complementar do #9: sem ela, trocar o construtor pelo
+/// padrão ou o leitor por `Duration::default()` passava despercebido,
+/// porque a bancada só afirmava o código do erro, nunca o prazo.)
+#[test]
+fn embed_timeout_padrao_e_configuravel() {
+    assert_eq!(EmbedBackend::new().timeout(), DEFAULT_TIMEOUT);
+
+    let custom = Duration::from_millis(1234);
+    assert_eq!(EmbedBackend::new().with_timeout(custom).timeout(), custom);
+
+    let outro = Duration::from_secs(7);
+    assert_eq!(EmbedBackend::new().with_timeout(outro).timeout(), outro);
 }
