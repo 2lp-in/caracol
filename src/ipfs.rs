@@ -964,3 +964,35 @@ fn cid_from_resolved(resolved: &IpfsPath, name: &str) -> Result<String, CaracolE
     validate_cid(cid)?;
     Ok(cid.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::map_ls_error;
+
+    /// A classificação do erro do `ls` olha as alternativas uma
+    /// a uma: cada texto basta sozinho pro seu código. (Provas da
+    /// mutação complementar do #9: trocar o `||` por `&&` nos
+    /// dois grupos de `map_ls_error` passava, porque a bancada
+    /// real só produz as cadeias que a base monta — nunca uma
+    /// alternativa isolada de propósito, como aqui.)
+    #[test]
+    fn map_ls_error_cada_alternativa_sozinha() {
+        for message in ["request timeout", "deadline exceeded"] {
+            let error = map_ls_error(anyhow::Error::msg(message), "/ipfs/CID");
+            assert_eq!(error.code(), "ERR_TIMEOUT", "{message}");
+        }
+
+        for message in [
+            "file not found",
+            "no such file or directory",
+            "no link named \"x\"",
+            "not a directory",
+        ] {
+            let error = map_ls_error(anyhow::Error::msg(message), "/ipfs/CID");
+            assert_eq!(error.code(), "ERR_NOT_FOUND", "{message}");
+        }
+
+        let other = map_ls_error(anyhow::Error::msg("connection reset"), "/ipfs/CID");
+        assert_eq!(other.code(), "ERR_PROTOCOL");
+    }
+}
